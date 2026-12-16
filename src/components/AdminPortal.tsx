@@ -80,6 +80,7 @@ import type {
   CabinetId,
   FloorName,
   KeyVaultState,
+  LossReplacementRecord,
   OperatorAccessRole,
   OperatorShift,
   OperatorUser,
@@ -429,9 +430,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     | { kind: 'delete-key'; key: VaultKey }
     | { kind: 'delete-all-keys' }
     | { kind: 'delete-operator'; operator: OperatorUser }
+    | { kind: 'delete-loss'; loss: LossReplacementRecord }
     | { kind: 'remove-logo' }
     | null
   >(null);
+  const [editingLoss, setEditingLoss] = useState<LossReplacementRecord | null>(null);
+  const [lossEditError, setLossEditError] = useState<string | null>(null);
+  const [lossEditForm, setLossEditForm] = useState<{
+    responsibleFullName: string;
+    responsibleRegistration: string;
+    responsiblePhone: string;
+    reason: string;
+    newRfidTag: string;
+    recordedAt: string;
+  }>({
+    responsibleFullName: '',
+    responsibleRegistration: '',
+    responsiblePhone: '',
+    reason: '',
+    newRfidTag: '',
+    recordedAt: '',
+  });
   const [newKeyForm, setNewKeyForm] = useState<{
     code: string;
     rfidTag: string;
@@ -980,6 +999,56 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const executeDeleteKey = (keyId: string) => {
     const res = keyVaultEngine.deleteKey(keyId, adminLabel);
+    if (res.ok) soundAlert.playSuccessChime();
+    setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+    setPendingConfirm(null);
+  };
+
+  const toLocalDateTimeInput = (isoString: string): string => {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openEditLossModal = (item: LossReplacementRecord) => {
+    setEditingLoss(item);
+    setLossEditError(null);
+    setLossEditForm({
+      responsibleFullName: item.responsiblePerson.fullName,
+      responsibleRegistration: item.responsiblePerson.registration,
+      responsiblePhone: item.responsiblePerson.phone ?? '',
+      reason: item.reason,
+      newRfidTag: item.newRfidTag,
+      recordedAt: toLocalDateTimeInput(item.recordedAt),
+    });
+  };
+
+  const handleSaveLossEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLoss) return;
+    const res = keyVaultEngine.updateLossRecord({
+      lossId: editingLoss.id,
+      responsibleFullName: lossEditForm.responsibleFullName,
+      responsibleRegistration: lossEditForm.responsibleRegistration,
+      responsiblePhone: lossEditForm.responsiblePhone,
+      reason: lossEditForm.reason,
+      newRfidTag: lossEditForm.newRfidTag,
+      recordedAt: lossEditForm.recordedAt,
+      adminName: adminLabel,
+    });
+    if (res.ok) {
+      soundAlert.playSuccessChime();
+      setFeedback({ type: 'success', text: res.message });
+      setEditingLoss(null);
+      setLossEditError(null);
+    } else {
+      setLossEditError(res.message);
+    }
+  };
+
+  const executeDeleteLoss = (lossId: string) => {
+    const res = keyVaultEngine.deleteLossRecord(lossId, adminLabel);
     if (res.ok) soundAlert.playSuccessChime();
     setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
     setPendingConfirm(null);
@@ -2253,7 +2322,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   >
                     {item.oldKeyCode} → {item.newKeyCode}
                   </button>
-                  <span>{new Date(item.recordedAt).toLocaleString('pt-BR')}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>{new Date(item.recordedAt).toLocaleString('pt-BR')}</span>
+                    <button
+                      type="button"
+                      onClick={() => openEditLossModal(item)}
+                      title={`Editar registro de perda ${item.oldKeyCode} → ${item.newKeyCode}`}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 font-sans text-xs font-semibold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] cursor-pointer"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingConfirm({ kind: 'delete-loss', loss: item })}
+                      title={`Excluir registro de perda e reverter ${item.newKeyCode} para ${item.oldKeyCode}`}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 font-sans text-xs font-semibold text-[#DC2626] hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-950/80 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Excluir
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-3 text-sm">
@@ -4069,7 +4158,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               ? `Excluir chave ${pendingConfirm.key.code}?`
               : pendingConfirm?.kind === 'delete-operator'
                 ? `Excluir operador ${pendingConfirm.operator.fullName}?`
-                : 'Remover logotipo da empresa?'
+                : pendingConfirm?.kind === 'delete-loss'
+                  ? `Excluir perda ${pendingConfirm.loss.oldKeyCode} → ${pendingConfirm.loss.newKeyCode}?`
+                  : 'Remover logotipo da empresa?'
         }
         description={
           pendingConfirm?.kind === 'delete-all-keys'
@@ -4078,7 +4169,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               ? `Deseja realmente excluir a chave ${pendingConfirm.key.code} (${pendingConfirm.key.name} · ${pendingConfirm.key.cabinet} ${pendingConfirm.key.slotFormatted})?`
               : pendingConfirm?.kind === 'delete-operator'
                 ? `Deseja realmente remover ${pendingConfirm.operator.fullName} (Matrícula ${pendingConfirm.operator.registration}) da equipe?`
-                : 'Deseja realmente remover o logotipo personalizado e restaurar o emblema padrão ClaviTech?'
+                : pendingConfirm?.kind === 'delete-loss'
+                  ? `Deseja realmente excluir o registro de perda do Slot ${pendingConfirm.loss.slotFormatted} (${pendingConfirm.loss.keyName})?`
+                  : 'Deseja realmente remover o logotipo personalizado e restaurar o emblema padrão ClaviTech?'
         }
         details={
           pendingConfirm?.kind === 'delete-all-keys'
@@ -4100,14 +4193,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 ? [
                     'O usuário perderá imediatamente o acesso ao sistema com este PIN.',
                   ]
-                : undefined
+                : pendingConfirm?.kind === 'delete-loss'
+                  ? [
+                      `A chave substituta (${pendingConfirm.loss.newKeyCode}) será revertida para o código original ${pendingConfirm.loss.oldKeyCode} (${pendingConfirm.loss.oldRfidTag}).`,
+                      'A exclusão e a reversão ficarão registradas na trilha de auditoria.',
+                    ]
+                  : undefined
         }
         confirmLabel={
           pendingConfirm?.kind === 'delete-all-keys'
             ? `Sim, Excluir Todas (${state.keys.length})`
             : pendingConfirm?.kind === 'remove-logo'
               ? 'Sim, Remover Logotipo'
-              : 'Sim, Excluir'
+              : pendingConfirm?.kind === 'delete-loss'
+                ? 'Sim, Excluir e Reverter'
+                : 'Sim, Excluir'
         }
         cancelLabel="Cancelar"
         onCancel={() => setPendingConfirm(null)}
@@ -4119,11 +4219,166 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             executeDeleteAllKeys();
           } else if (pendingConfirm.kind === 'delete-operator') {
             executeDeleteOperator(pendingConfirm.operator);
+          } else if (pendingConfirm.kind === 'delete-loss') {
+            executeDeleteLoss(pendingConfirm.loss.id);
           } else if (pendingConfirm.kind === 'remove-logo') {
             executeRemoveLogo();
           }
         }}
       />
+
+      {editingLoss && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-loss-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+        >
+          <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0F172A] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h3 id="edit-loss-modal-title" className="font-display text-base font-bold">
+                  Editar Registro de Chave Perdida
+                </h3>
+                <p className="mt-0.5 font-mono text-xs text-slate-500">
+                  {editingLoss.oldKeyCode} → {editingLoss.newKeyCode} · Gab. {editingLoss.cabinet} · Slot {editingLoss.slotFormatted}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingLoss(null)}
+                aria-label="Fechar modal de edição de perda"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveLossEdit} className="flex-1 space-y-4 overflow-y-auto p-5">
+              {lossEditError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#DC2626]">
+                  {lossEditError}
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="loss-edit-name" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Responsável pela Perda
+                </label>
+                <input
+                  id="loss-edit-name"
+                  type="text"
+                  required
+                  value={lossEditForm.responsibleFullName}
+                  onChange={(e) =>
+                    setLossEditForm({ ...lossEditForm, responsibleFullName: e.target.value })
+                  }
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="loss-edit-reg" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Matrícula
+                  </label>
+                  <input
+                    id="loss-edit-reg"
+                    type="text"
+                    required
+                    value={lossEditForm.responsibleRegistration}
+                    onChange={(e) =>
+                      setLossEditForm({
+                        ...lossEditForm,
+                        responsibleRegistration: e.target.value.toUpperCase(),
+                      })
+                    }
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="loss-edit-phone" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Telefone (opcional)
+                  </label>
+                  <input
+                    id="loss-edit-phone"
+                    type="text"
+                    value={lossEditForm.responsiblePhone}
+                    onChange={(e) =>
+                      setLossEditForm({ ...lossEditForm, responsiblePhone: e.target.value })
+                    }
+                    placeholder="(31) 99999-9999"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="loss-edit-rfid" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nova Tag RFID
+                  </label>
+                  <input
+                    id="loss-edit-rfid"
+                    type="text"
+                    required
+                    value={lossEditForm.newRfidTag}
+                    onChange={(e) =>
+                      setLossEditForm({ ...lossEditForm, newRfidTag: e.target.value.toUpperCase() })
+                    }
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="loss-edit-date" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Data e Hora do Registro
+                  </label>
+                  <input
+                    id="loss-edit-date"
+                    type="datetime-local"
+                    required
+                    value={lossEditForm.recordedAt}
+                    onChange={(e) =>
+                      setLossEditForm({ ...lossEditForm, recordedAt: e.target.value })
+                    }
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="loss-edit-reason" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Motivo / Ocorrência
+                </label>
+                <textarea
+                  id="loss-edit-reason"
+                  rows={3}
+                  required
+                  value={lossEditForm.reason}
+                  onChange={(e) => setLossEditForm({ ...lossEditForm, reason: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setEditingLoss(null)}
+                  className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[42px] rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--brand-primary-hover)] cursor-pointer"
+                >
+                  Salvar Alterações
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {pendingImportReview && (
         <div

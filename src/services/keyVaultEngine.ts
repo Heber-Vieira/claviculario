@@ -638,50 +638,7 @@ function createInitialState(): KeyVaultState {
     });
   });
 
-  const replacedKey = keys[101];
-  const oldCode = replacedKey.code;
-  const oldRfid = replacedKey.rfidTag;
-  replacedKey.code = 'CH-102-R2';
-  replacedKey.rfidTag = 'RF-99A412';
-  replacedKey.status = 'Disponível';
-
-  const lossHistory: LossReplacementRecord[] = [
-    {
-      id: 'loss-seed-1',
-      oldKeyId: 'key-102-orig',
-      oldKeyCode: oldCode,
-      oldRfidTag: oldRfid,
-      newKeyId: replacedKey.id,
-      newKeyCode: replacedKey.code,
-      newRfidTag: replacedKey.rfidTag,
-      keyName: replacedKey.name,
-      cabinet: replacedKey.cabinet,
-      slotFormatted: replacedKey.slotFormatted,
-      floor: replacedKey.floor,
-      sector: replacedKey.sector,
-      recordedAt: iso(-60 * 24 * 3),
-      responsiblePerson: {
-        fullName: 'Rodrigo Silveira Cunha',
-        registration: 'MAT-51209',
-        department: 'Engenharia & Manutenção',
-        email: 'rodrigo.cunha@empresa.com.br',
-        phone: '(31) 99677-2205',
-      },
-      reason: 'Extravio da chave física durante vistoria externa nas docas técnicas.',
-      recordedBy: 'Camila Ferreira Duarte (OP-1042)',
-    },
-  ];
-
-  auditLogs.unshift({
-    id: 'aud-loss-seed-1',
-    timestamp: iso(-60 * 24 * 3),
-    action: 'PERDA_SUBSTITUIÇÃO',
-    keyCode: `${oldCode} → ${replacedKey.code}`,
-    slotFormatted: replacedKey.slotFormatted,
-    actorName: 'Camila Ferreira Duarte (OP-1042)',
-    requesterName: 'Rodrigo Silveira Cunha (MAT-51209)',
-    details: `Chave ${oldCode} (${oldRfid}) substituída por ${replacedKey.code} (${replacedKey.rfidTag}) no Gabinete ${replacedKey.cabinet} · Slot ${replacedKey.slotFormatted}.`,
-  });
+  const lossHistory: LossReplacementRecord[] = [];
 
   return {
     keys,
@@ -1901,6 +1858,199 @@ class KeyVaultEngine {
         ? `Perda registrada e chave reserva do ${oldVaultLocation} promovida como ${record.newKeyCode} no Slot ${targetKey.slotFormatted}.`
         : `Perda registrada e chave substituta ${record.newKeyCode} ativada no Slot ${targetKey.slotFormatted}.`,
       record,
+    };
+  }
+
+  public updateLossRecord(params: {
+    lossId: string;
+    responsibleFullName: string;
+    responsibleRegistration: string;
+    responsiblePhone: string;
+    reason: string;
+    newRfidTag: string;
+    recordedAt: string;
+    adminName: string;
+  }): { ok: boolean; message: string; record?: LossReplacementRecord } {
+    const target = this.state.lossHistory.find((l) => l.id === params.lossId);
+    if (!target) {
+      return { ok: false, message: 'Registro de chave perdida não encontrado.' };
+    }
+
+    const nameCheck = validateFullName(params.responsibleFullName);
+    if (!nameCheck.valid) return { ok: false, message: nameCheck.message };
+    const regCheck = validateRegistration(params.responsibleRegistration);
+    if (!regCheck.valid) return { ok: false, message: regCheck.message };
+    const rawPhone = params.responsiblePhone.trim();
+    const normalizedPhone = rawPhone === '(31) 99000-0000' ? '' : rawPhone;
+    if (normalizedPhone) {
+      const phoneCheck = validatePhone(normalizedPhone);
+      if (!phoneCheck.valid) return { ok: false, message: phoneCheck.message };
+    }
+    const reasonCheck = validateOccurrenceReason(params.reason);
+    if (!reasonCheck.valid) return { ok: false, message: reasonCheck.message };
+    const rfidCheck = validateRfidTag(params.newRfidTag);
+    if (!rfidCheck.valid) return { ok: false, message: rfidCheck.message };
+
+    const parsedDate = new Date(params.recordedAt);
+    if (!params.recordedAt.trim() || Number.isNaN(parsedDate.getTime())) {
+      return { ok: false, message: 'Informe uma data e hora válidas para o registro da perda.' };
+    }
+
+    const normNewRfid = params.newRfidTag.trim().toUpperCase();
+    const linkedKey = this.state.keys.find(
+      (k) =>
+        k.id === target.oldKeyId ||
+        k.code.toUpperCase() === target.newKeyCode.toUpperCase(),
+    );
+    if (
+      this.state.keys.some(
+        (k) => k.id !== linkedKey?.id && k.rfidTag.toUpperCase() === normNewRfid,
+      )
+    ) {
+      return { ok: false, message: `A Tag RFID ${normNewRfid} já pertence a outra chave.` };
+    }
+
+    const updatedRecord: LossReplacementRecord = {
+      ...target,
+      newRfidTag: normNewRfid,
+      recordedAt: parsedDate.toISOString(),
+      reason: params.reason.trim(),
+      responsiblePerson: {
+        ...target.responsiblePerson,
+        fullName: params.responsibleFullName.trim(),
+        registration: params.responsibleRegistration.trim().toUpperCase(),
+        phone: normalizedPhone,
+      },
+    };
+
+    const updatedKeys =
+      linkedKey && linkedKey.rfidTag !== normNewRfid
+        ? this.state.keys.map((k) =>
+            k.id === linkedKey.id ? { ...k, rfidTag: normNewRfid } : k,
+          )
+        : this.state.keys;
+
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'PERDA_SUBSTITUIÇÃO',
+      keyCode: `${target.oldKeyCode} → ${target.newKeyCode}`,
+      slotFormatted: target.slotFormatted,
+      actorName: params.adminName,
+      requesterName: `${updatedRecord.responsiblePerson.fullName} (${updatedRecord.responsiblePerson.registration})`,
+      details: `Registro de perda editado pelo administrador (${params.adminName}). Motivo: ${updatedRecord.reason}. Nova Tag: ${updatedRecord.newRfidTag}.`,
+    };
+
+    this.state = {
+      ...this.state,
+      keys: updatedKeys,
+      lossHistory: this.state.lossHistory.map((l) =>
+        l.id === target.id ? updatedRecord : l,
+      ),
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+    return {
+      ok: true,
+      message: `Registro de perda (${target.oldKeyCode} → ${target.newKeyCode}) atualizado com sucesso.`,
+      record: updatedRecord,
+    };
+  }
+
+  public deleteLossRecord(
+    lossId: string,
+    adminName: string,
+  ): { ok: boolean; message: string } {
+    const target = this.state.lossHistory.find((l) => l.id === lossId);
+    if (!target) {
+      return { ok: false, message: 'Registro de chave perdida não encontrado.' };
+    }
+
+    const linkedKey = this.state.keys.find(
+      (k) =>
+        k.id === target.oldKeyId ||
+        k.code.toUpperCase() === target.newKeyCode.toUpperCase(),
+    );
+
+    if (linkedKey) {
+      const hasActiveRes = this.state.reservations.some(
+        (r) =>
+          r.keyId === linkedKey.id &&
+          (r.status === 'Aprovada' || r.status === 'Em Uso' || r.status === 'Atrasada'),
+      );
+      if (
+        hasActiveRes ||
+        linkedKey.status === 'Em Uso' ||
+        linkedKey.status === 'Atrasada' ||
+        linkedKey.status === 'Reservada'
+      ) {
+        return {
+          ok: false,
+          message:
+            'Não é possível excluir e reverter a chave enquanto a chave substituta estiver em uso, reservada ou em atraso.',
+        };
+      }
+
+      if (
+        this.state.keys.some(
+          (k) =>
+            k.id !== linkedKey.id &&
+            (k.code.toUpperCase() === target.oldKeyCode.toUpperCase() ||
+              (target.oldRfidTag && k.rfidTag.toUpperCase() === target.oldRfidTag.toUpperCase())),
+        )
+      ) {
+        return {
+          ok: false,
+          message: `Não é possível reverter para ${target.oldKeyCode} pois o código ou a Tag RFID original já está em uso por outra chave.`,
+        };
+      }
+    }
+
+    const updatedKeys = linkedKey
+      ? this.state.keys.map((k) =>
+          k.id === linkedKey.id
+            ? {
+                ...k,
+                code: target.oldKeyCode,
+                rfidTag: target.oldRfidTag || k.rfidTag,
+                status: 'Disponível' as const,
+                ...(target.promotedFromSpareVault
+                  ? {
+                      hasSpareKey: true,
+                      spareKeyStatus: 'No Cofre' as const,
+                    }
+                  : {}),
+              }
+            : k,
+        )
+      : this.state.keys;
+
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'PERDA_SUBSTITUIÇÃO',
+      keyCode: `${target.newKeyCode} → ${target.oldKeyCode}`,
+      slotFormatted: target.slotFormatted,
+      actorName: adminName,
+      requesterName: `${target.responsiblePerson.fullName} (${target.responsiblePerson.registration})`,
+      details: linkedKey
+        ? `Registro de perda excluído pelo administrador (${adminName}). Chave no Gabinete ${target.cabinet} · Slot ${target.slotFormatted} revertida de ${target.newKeyCode} para ${target.oldKeyCode} (${target.oldRfidTag || linkedKey.rfidTag}).`
+        : `Registro de perda excluído pelo administrador (${adminName}). Chave original ${target.oldKeyCode} não localizada no inventário para reversão.`,
+    };
+
+    this.state = {
+      ...this.state,
+      keys: updatedKeys,
+      lossHistory: this.state.lossHistory.filter((l) => l.id !== target.id),
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+      highlightedSlotId: linkedKey ? linkedKey.id : this.state.highlightedSlotId,
+    };
+    this.notify();
+    return {
+      ok: true,
+      message: linkedKey
+        ? `Registro de perda excluído e chave revertida para ${target.oldKeyCode}.`
+        : `Registro de perda ${target.oldKeyCode} → ${target.newKeyCode} excluído.`,
     };
   }
 
