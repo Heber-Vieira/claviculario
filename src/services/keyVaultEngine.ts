@@ -53,7 +53,7 @@ import {
 } from './fieldValidation';
 import { isGarageFloor, isPlazaFloor } from './floorIdentity';
 import { DEFAULT_THEME_PALETTE } from './themePalette';
-import type { ImportableKeyRow } from './excelKeys';
+import { isVacantRoomValue, type ImportableKeyRow } from './excelKeys';
 import { formatProperCase, type ImportableOperatorRow } from './excelOperators';
 
 export const RESERVATION_AUTO_EXPIRE_MINUTES = 60;
@@ -4754,9 +4754,12 @@ class KeyVaultEngine {
         .trim();
 
     const structure = this.state.structureConfig ?? DEFAULT_STRUCTURE_CONFIG;
-    const slotsPerCab = Math.max(1, structure.slotsPerCabinet);
-    const cabinetIds = buildCabinetIds(structure.cabinetCount);
-    const maxCapacity = Math.max(2000, structure.cabinetCount * slotsPerCab);
+    const cabinetMeta = buildCabinetMetaList(structure, []);
+    const cabinetIds = cabinetMeta.map((c) => c.id);
+    const maxCapacity = Math.max(
+      2000,
+      cabinetMeta.reduce((max, c) => Math.max(max, c.endSlot), 0),
+    );
 
     const existingCodes = new Set(this.state.keys.map((k) => k.code.trim().toUpperCase()));
     const occupiedSlots = new Set(this.state.keys.map((k) => k.slot));
@@ -4779,9 +4782,9 @@ class KeyVaultEngine {
     };
 
     const findNextFreeSlot = (preferredCabinetIdx: number): number | null => {
-      if (preferredCabinetIdx >= 0) {
-        const startSlot = preferredCabinetIdx * slotsPerCab + 1;
-        const endSlot = Math.min(maxCapacity, startSlot + slotsPerCab - 1);
+      if (preferredCabinetIdx >= 0 && cabinetMeta[preferredCabinetIdx]) {
+        const startSlot = cabinetMeta[preferredCabinetIdx].startSlot;
+        const endSlot = cabinetMeta[preferredCabinetIdx].endSlot;
         for (let s = startSlot; s <= endSlot; s += 1) {
           if (!occupiedSlots.has(s)) {
             occupiedSlots.add(s);
@@ -4799,12 +4802,40 @@ class KeyVaultEngine {
       return null;
     };
 
+    const inferSlotFromKeyCode = (code: string): number | null => {
+      const match = /^(?:CH-)?(\d+)$/i.exec(code.trim());
+      if (!match) return null;
+      const num = Number.parseInt(match[1], 10);
+      return Number.isFinite(num) && num >= 1 && num <= maxCapacity ? num : null;
+    };
+
     rows.forEach((row) => {
       const rawCode = (row.code ?? '').trim().toUpperCase();
       const rawRoom = (row.name ?? '').trim().replace(/\s+/g, ' ');
       const rawSector = (row.sector ?? '').trim().replace(/\s+/g, ' ') || 'Corporativo';
 
-      if (!rawCode && !rawRoom) return;
+      if (!rawCode && !rawRoom && !(typeof row.slot === 'number' && row.slot > 0)) return;
+
+      if (isVacantRoomValue(rawRoom)) {
+        const targetSlot =
+          typeof row.slot === 'number' && Number.isFinite(row.slot) && row.slot > 0
+            ? Math.floor(row.slot)
+            : inferSlotFromKeyCode(rawCode);
+        if (targetSlot !== null) {
+          occupiedSlots.delete(targetSlot);
+          const existingAtSlot = this.state.keys.find((k) => k.slot === targetSlot);
+          if (existingAtSlot) existingCodes.delete(existingAtSlot.code.trim().toUpperCase());
+        } else if (rawCode && existingCodes.has(rawCode)) {
+          const existingByCode = this.state.keys.find(
+            (k) => k.code.trim().toUpperCase() === rawCode,
+          );
+          if (existingByCode) {
+            occupiedSlots.delete(existingByCode.slot);
+            existingCodes.delete(rawCode);
+          }
+        }
+        return;
+      }
 
       if (rawCode && existingCodes.has(rawCode)) {
         skippedDuplicates.push(rawCode);
@@ -4828,14 +4859,25 @@ class KeyVaultEngine {
           );
           return;
         }
-        const assignedSlot = findNextFreeSlot(cabIdx);
-        if (assignedSlot === null) {
-          blockingErrors.push(
-            row.cabinet
-              ? `Linha ${row.rowNumber} (${rawCode || 'sem código'}): Sem ganchos livres no ${cabinetIds[cabIdx]}.`
-              : `Linha ${row.rowNumber} (${rawCode || 'sem código'}): Capacidade máxima de ${maxCapacity} slots atingida.`,
-          );
-          return;
+        const inferredSlot = inferSlotFromKeyCode(rawCode);
+        const fitsCabinet =
+          inferredSlot !== null &&
+          (cabIdx < 0 ||
+            (cabinetMeta[cabIdx] &&
+              inferredSlot >= cabinetMeta[cabIdx].startSlot &&
+              inferredSlot <= cabinetMeta[cabIdx].endSlot));
+        if (inferredSlot !== null && fitsCabinet && !occupiedSlots.has(inferredSlot)) {
+          occupiedSlots.add(inferredSlot);
+        } else {
+          const assignedSlot = findNextFreeSlot(cabIdx);
+          if (assignedSlot === null) {
+            blockingErrors.push(
+              row.cabinet
+                ? `Linha ${row.rowNumber} (${rawCode || 'sem código'}): Sem ganchos livres no ${cabinetIds[cabIdx]}.`
+                : `Linha ${row.rowNumber} (${rawCode || 'sem código'}): Capacidade máxima de ${maxCapacity} slots atingida.`,
+            );
+            return;
+          }
         }
       }
 
@@ -4896,9 +4938,12 @@ class KeyVaultEngine {
         .trim();
 
     const structure = this.state.structureConfig ?? DEFAULT_STRUCTURE_CONFIG;
-    const slotsPerCab = Math.max(1, structure.slotsPerCabinet);
-    const cabinetIds = buildCabinetIds(structure.cabinetCount);
-    const maxCapacity = Math.max(2000, structure.cabinetCount * slotsPerCab);
+    const cabinetMeta = buildCabinetMetaList(structure, []);
+    const cabinetIds = cabinetMeta.map((c) => c.id);
+    const maxCapacity = Math.max(
+      2000,
+      cabinetMeta.reduce((max, c) => Math.max(max, c.endSlot), 0),
+    );
     const validFloors = buildBuildingFloors(structure).allFloors;
     const floorLookup = new Map<string, FloorName>(
       validFloors.map((fl) => [normalizeHeader(fl), fl]),
@@ -4920,9 +4965,9 @@ class KeyVaultEngine {
     };
 
     const findNextFreeSlot = (preferredCabinetIdx = -1): number | null => {
-      if (preferredCabinetIdx >= 0) {
-        const start = preferredCabinetIdx * slotsPerCab + 1;
-        const end = (preferredCabinetIdx + 1) * slotsPerCab;
+      if (preferredCabinetIdx >= 0 && cabinetMeta[preferredCabinetIdx]) {
+        const start = cabinetMeta[preferredCabinetIdx].startSlot;
+        const end = cabinetMeta[preferredCabinetIdx].endSlot;
         for (let s = start; s <= end; s += 1) {
           if (!occupiedSlots.has(s)) {
             occupiedSlots.add(s);
@@ -4955,8 +5000,18 @@ class KeyVaultEngine {
     };
 
     const newKeys: VaultKey[] = [];
+    const vacatedKeyIds = new Set<string>();
+    const vacatedSlots: number[] = [];
+    let vacantRowsCount = 0;
     const skippedDuplicates: string[] = [];
     const errors: string[] = [];
+
+    const inferSlotFromKeyCode = (code: string): number | null => {
+      const match = /^(?:CH-)?(\d+)$/i.exec(code.trim());
+      if (!match) return null;
+      const num = Number.parseInt(match[1], 10);
+      return Number.isFinite(num) && num >= 1 && num <= maxCapacity ? num : null;
+    };
 
     rows.forEach((row, idx) => {
       const rawCode = (row.code ?? '').trim().toUpperCase();
@@ -4967,7 +5022,45 @@ class KeyVaultEngine {
       const rawSpare = normalizeHeader(row.hasSpareKeyRaw ?? '');
       const rawSpareLocation = (row.spareVaultLocation ?? '').trim().replace(/\s+/g, ' ');
 
-      if (!rawCode && !rawRoom) return;
+      if (!rawCode && !rawRoom && !(typeof row.slot === 'number' && row.slot > 0)) return;
+
+      if (isVacantRoomValue(rawRoom)) {
+        vacantRowsCount += 1;
+        const targetSlot =
+          typeof row.slot === 'number' && Number.isFinite(row.slot) && row.slot > 0
+            ? Math.floor(row.slot)
+            : inferSlotFromKeyCode(rawCode);
+        if (targetSlot !== null) {
+          const existingAtSlot = this.state.keys.find(
+            (k) => k.slot === targetSlot && !vacatedKeyIds.has(k.id),
+          );
+          if (
+            existingAtSlot &&
+            existingAtSlot.status !== 'Em Uso' &&
+            existingAtSlot.status !== 'Atrasada'
+          ) {
+            vacatedKeyIds.add(existingAtSlot.id);
+            vacatedSlots.push(targetSlot);
+            occupiedSlots.delete(targetSlot);
+            existingCodes.delete(existingAtSlot.code.trim().toUpperCase());
+          }
+        } else if (rawCode) {
+          const existingByCode = this.state.keys.find(
+            (k) => k.code.trim().toUpperCase() === rawCode && !vacatedKeyIds.has(k.id),
+          );
+          if (
+            existingByCode &&
+            existingByCode.status !== 'Em Uso' &&
+            existingByCode.status !== 'Atrasada'
+          ) {
+            vacatedKeyIds.add(existingByCode.id);
+            vacatedSlots.push(existingByCode.slot);
+            occupiedSlots.delete(existingByCode.slot);
+            existingCodes.delete(rawCode);
+          }
+        }
+        return;
+      }
 
       const allowWarnings = Boolean(options?.allowValidationWarnings);
       const resolvedCode = rawCode || (allowWarnings ? `CH-IMP-${row.rowNumber}` : '');
@@ -5017,14 +5110,26 @@ class KeyVaultEngine {
           );
           return;
         }
-        assignedSlot = findNextFreeSlot(cabIdx);
-        if (assignedSlot === null) {
-          errors.push(
-            row.cabinet
-              ? `Linha ${row.rowNumber} (${rawCode}): Sem ganchos livres no ${cabinetIds[cabIdx]}.`
-              : `Linha ${row.rowNumber} (${rawCode}): Capacidade máxima de ${maxCapacity} slots atingida.`,
-          );
-          return;
+        const inferredSlot = inferSlotFromKeyCode(resolvedCode);
+        const fitsCabinet =
+          inferredSlot !== null &&
+          (cabIdx < 0 ||
+            (cabinetMeta[cabIdx] &&
+              inferredSlot >= cabinetMeta[cabIdx].startSlot &&
+              inferredSlot <= cabinetMeta[cabIdx].endSlot));
+        if (inferredSlot !== null && fitsCabinet && !occupiedSlots.has(inferredSlot)) {
+          occupiedSlots.add(inferredSlot);
+          assignedSlot = inferredSlot;
+        } else {
+          assignedSlot = findNextFreeSlot(cabIdx);
+          if (assignedSlot === null) {
+            errors.push(
+              row.cabinet
+                ? `Linha ${row.rowNumber} (${rawCode}): Sem ganchos livres no ${cabinetIds[cabIdx]}.`
+                : `Linha ${row.rowNumber} (${rawCode}): Capacidade máxima de ${maxCapacity} slots atingida.`,
+            );
+            return;
+          }
         }
       }
 
@@ -5043,7 +5148,7 @@ class KeyVaultEngine {
 
       existingCodes.add(resolvedCode);
       const rfidTag = generateUniqueRfid(assignedSlot);
-      const cabinet = getCabinetBySlot(assignedSlot, slotsPerCab);
+      const cabinet = getCabinetBySlot(assignedSlot, structure);
       const slotFormatted = formatSlot(assignedSlot);
 
       newKeys.push({
@@ -5065,7 +5170,16 @@ class KeyVaultEngine {
       });
     });
 
-    if (newKeys.length === 0) {
+    if (newKeys.length === 0 && vacatedKeyIds.size === 0) {
+      if (vacantRowsCount > 0 && errors.length === 0) {
+        return {
+          ok: true,
+          addedCount: 0,
+          skippedDuplicates,
+          errors,
+          message: `${vacantRowsCount} slot(s) identificado(s) como vazio(s) e mantido(s) desocupado(s).`,
+        };
+      }
       const msg =
         skippedDuplicates.length > 0 && errors.length === 0
           ? `Nenhuma chave nova importada: ${skippedDuplicates.length} código(s) já existiam no inventário.`
@@ -5083,6 +5197,26 @@ class KeyVaultEngine {
       .slice(0, 6)
       .map((k) => k.code)
       .join(', ');
+    const remainingKeys =
+      vacatedKeyIds.size > 0
+        ? this.state.keys.filter((k) => !vacatedKeyIds.has(k.id))
+        : this.state.keys;
+
+    const auditParts: string[] = [];
+    if (newKeys.length > 0) {
+      auditParts.push(
+        `${newKeys.length} chave(s) adicionada(s) (${sampleCodes}${newKeys.length > 6 ? '...' : ''})`,
+      );
+    }
+    if (vacantRowsCount > 0) {
+      auditParts.push(
+        `${vacantRowsCount} slot(s) marcado(s) como vazio(s)${vacatedSlots.length > 0 ? ` (${vacatedSlots.length} desocupado(s))` : ''}`,
+      );
+    }
+    if (skippedDuplicates.length > 0) {
+      auditParts.push(`${skippedDuplicates.length} código(s) duplicado(s) ignorado(s)`);
+    }
+
     const auditEntry: AuditLogEntry = {
       id: `aud-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -5091,18 +5225,24 @@ class KeyVaultEngine {
       slotFormatted: '—',
       actorName: adminName,
       requesterName: `Importação ${sourceLabel}`,
-      details: `Importação em lote via ${sourceLabel}: ${newKeys.length} chave(s) adicionada(s) (${sampleCodes}${newKeys.length > 6 ? '...' : ''})${skippedDuplicates.length > 0 ? ` · ${skippedDuplicates.length} código(s) duplicado(s) ignorado(s)` : ''}.`,
+      details: `Importação em lote via ${sourceLabel}: ${auditParts.join(' · ')}.`,
     };
 
     this.state = {
       ...this.state,
-      keys: [...this.state.keys, ...newKeys].sort((a, b) => a.slot - b.slot),
+      keys: [...remainingKeys, ...newKeys].sort((a, b) => a.slot - b.slot),
       auditLogs: [auditEntry, ...this.state.auditLogs],
-      highlightedSlotId: newKeys[0].id,
+      highlightedSlotId: newKeys[0]?.id ?? this.state.highlightedSlotId,
     };
     this.notify();
 
-    const parts = [`${newKeys.length} chave(s) importada(s) via ${sourceLabel} com sucesso`];
+    const parts: string[] = [];
+    if (newKeys.length > 0) {
+      parts.push(`${newKeys.length} chave(s) importada(s) via ${sourceLabel} com sucesso`);
+    }
+    if (vacantRowsCount > 0) {
+      parts.push(`${vacantRowsCount} slot(s) marcado(s) como vazio(s)`);
+    }
     if (skippedDuplicates.length > 0) {
       parts.push(`${skippedDuplicates.length} código(s) duplicado(s) ignorado(s)`);
     }

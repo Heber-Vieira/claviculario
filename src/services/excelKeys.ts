@@ -15,6 +15,29 @@ export interface ImportableKeyRow {
   bundleKeysRaw?: string;
 }
 
+export function isVacantRoomValue(roomName?: string): boolean {
+  const normalized = (roomName ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return true;
+  if (
+    normalized === 'espaco vago' ||
+    normalized === 'espaco vago / sem descricao' ||
+    normalized === 'espaco vago/sem descricao' ||
+    normalized === 'sem descricao' ||
+    normalized === 'vago' ||
+    normalized === 'vazio' ||
+    normalized === 'slot vazio' ||
+    normalized === 'espaco vazio'
+  ) {
+    return true;
+  }
+  return normalized.includes('espaco vago');
+}
+
 function normalizeHeader(text: string): string {
   return text
     .normalize('NFD')
@@ -70,7 +93,7 @@ export function downloadKeysExcelTemplate(
   const instructionsRows: string[][] = [
     ['Campo', 'Obrigatório?', 'Como preencher'],
     ['Código', 'Sim', 'Código único da chave (ex: CH-901). Códigos já existentes no sistema são ignorados sem duplicar.'],
-    ['Sala', 'Sim', 'Nome da sala, ambiente ou molho vinculado à chave (ex: Quadros Elétricos Ala Norte).'],
+    ['Sala', 'Opcional', 'Nome da sala, ambiente ou molho vinculado à chave. Se vazio ou "ESPAÇO VAGO" / "ESPAÇO VAGO / SEM DESCRIÇÃO", o slot fica vazio.'],
     ['Andar', 'Recomendado', `Andar/pavimento conforme o prédio configurado (ex: ${f0}, ${f1}). Se vazio, usa ${f0}.`],
     ['Setor', 'Recomendado', 'Setor responsável pela chave (ex: TI / Infraestrutura, Manutenção). Se vazio, usa Corporativo.'],
     ['Crítica', 'Opcional', 'Preencha "Sim" para chaves restritas/críticas (exige motivo/OS na retirada) ou "Não".'],
@@ -206,7 +229,7 @@ function matrixToImportableRows(matrix: unknown[][]): {
     const rawSpareLocation = cell(colIndex.spareLocation).replace(/\s+/g, ' ');
     const rawBundle = cell(colIndex.bundle).replace(/\s+/g, ' ');
 
-    if (!rawCode && !rawRoom) return;
+    if (!rawCode && !rawRoom && !rawSlotStr) return;
 
     const parsedSlot =
       rawSlotStr && /^\d+$/.test(rawSlotStr) ? Number.parseInt(rawSlotStr, 10) : undefined;

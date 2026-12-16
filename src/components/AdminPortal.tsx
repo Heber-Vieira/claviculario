@@ -62,6 +62,7 @@ import { LgpdPolicyModal } from './LgpdPolicyModal';
 import {
   buildBuildingFloors,
   buildCabinetIds,
+  buildCabinetMetaList,
   DEFAULT_RESERVATION_FORM_CONFIG,
   DEFAULT_STRUCTURE_CONFIG,
   DEFAULT_TECHNICIANS,
@@ -526,7 +527,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     code: `CH-${state.keys.length + 1}`,
     rfidTag: `RF-${(0x884000 + (state.keys.length + 1) * 37).toString(16).toUpperCase()}`,
     slot: state.keys.length + 1,
-    cabinet: getCabinetBySlot(state.keys.length + 1, structureConfig.slotsPerCabinet),
+    cabinet: getCabinetBySlot(state.keys.length + 1, structureConfig),
     name: '',
     floor: floors[0] ?? 'Térreo',
     sector: '',
@@ -958,14 +959,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const findFirstFreeSlot = (preferredCabinet?: CabinetId): number => {
     const occupied = new Set(state.keys.map((k) => k.slot));
-    const perCab = Math.max(1, structureConfig.slotsPerCabinet);
-    const totalCap = structureConfig.cabinetCount * perCab;
+    const cabinetMeta = buildCabinetMetaList(structureConfig, []);
+    const totalCap = cabinetMeta.reduce((max, c) => Math.max(max, c.endSlot), 0);
     if (preferredCabinet) {
-      const idx = cabinetIds.indexOf(preferredCabinet);
-      if (idx >= 0) {
-        const start = idx * perCab + 1;
-        const end = (idx + 1) * perCab;
-        for (let s = start; s <= end; s++) {
+      const targetMeta = cabinetMeta.find((c) => c.id === preferredCabinet);
+      if (targetMeta) {
+        for (let s = targetMeta.startSlot; s <= targetMeta.endSlot; s++) {
           if (!occupied.has(s)) return s;
         }
       }
@@ -985,7 +984,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       code: `CH-${String(nextSlot).padStart(3, '0')}`,
       rfidTag: `RF-${(0x884000 + nextSlot * 37).toString(16).toUpperCase()}`,
       slot: nextSlot,
-      cabinet: getCabinetBySlot(nextSlot, structureConfig.slotsPerCabinet),
+      cabinet: getCabinetBySlot(nextSlot, structureConfig),
       name: '',
       floor: floors[Math.min(1, floors.length - 1)] ?? 'Térreo',
       sector: '',
