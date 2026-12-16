@@ -55,6 +55,7 @@ import { isGarageFloor, isPlazaFloor } from './floorIdentity';
 import { DEFAULT_THEME_PALETTE } from './themePalette';
 import { isVacantRoomValue, type ImportableKeyRow } from './excelKeys';
 import { formatProperCase, type ImportableOperatorRow } from './excelOperators';
+import type { ImportableTechnicianRow } from './excelTechnicians';
 
 export const RESERVATION_AUTO_EXPIRE_MINUTES = 60;
 export const PHYSICAL_ORG_TRAINING_VERSION = '2026.1';
@@ -2745,6 +2746,250 @@ class KeyVaultEngine {
     return {
       ok: true,
       message: `Técnico ${target.fullName} removido com sucesso.`,
+    };
+  }
+
+  public previewImportTechniciansFromRows(rows: ImportableTechnicianRow[]): {
+    validRows: ImportableTechnicianRow[];
+    warningRows: {
+      row: ImportableTechnicianRow;
+      rowNumber: number;
+      fullName: string;
+      registration: string;
+      roleTitle: string;
+      reasons: string[];
+    }[];
+    skippedDuplicates: string[];
+  } {
+    const validRows: ImportableTechnicianRow[] = [];
+    const warningRows: {
+      row: ImportableTechnicianRow;
+      rowNumber: number;
+      fullName: string;
+      registration: string;
+      roleTitle: string;
+      reasons: string[];
+    }[] = [];
+    const skippedDuplicates: string[] = [];
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { validRows, warningRows, skippedDuplicates };
+    }
+
+    const currentList = this.state.technicians ?? DEFAULT_TECHNICIANS;
+    const existingRegs = new Set(currentList.map((t) => t.registration.trim().toUpperCase()));
+
+    rows.forEach((row) => {
+      const fullName = formatProperCase(row.fullName ?? '');
+      const registration = (row.registration ?? '').trim().toUpperCase();
+      const roleTitle = (row.roleTitle ?? '').trim().replace(/\s+/g, ' ');
+
+      if (!fullName && !registration && !roleTitle) return;
+
+      if (registration && existingRegs.has(registration)) {
+        skippedDuplicates.push(registration);
+        return;
+      }
+
+      if (registration) existingRegs.add(registration);
+
+      const reasons: string[] = [];
+      const nameCheck = validateFullName(fullName);
+      if (!nameCheck.valid && nameCheck.message) reasons.push(nameCheck.message);
+      const regCheck = validateRegistration(registration);
+      if (!regCheck.valid && regCheck.message) reasons.push(regCheck.message);
+      if (!roleTitle || roleTitle.length < 2) {
+        reasons.push('Informe a função do técnico (mínimo 2 caracteres).');
+      }
+
+      if (reasons.length > 0) {
+        warningRows.push({
+          row,
+          rowNumber: row.rowNumber,
+          fullName,
+          registration,
+          roleTitle,
+          reasons,
+        });
+      } else {
+        validRows.push(row);
+      }
+    });
+
+    return { validRows, warningRows, skippedDuplicates };
+  }
+
+  public importTechniciansFromRows(
+    rows: ImportableTechnicianRow[],
+    adminName: string,
+    sourceLabel: 'Excel' | 'CSV' = 'Excel',
+    options?: { allowValidationWarnings?: boolean },
+  ): {
+    ok: boolean;
+    addedCount: number;
+    skippedDuplicates: string[];
+    errors: string[];
+    message: string;
+  } {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return {
+        ok: false,
+        addedCount: 0,
+        skippedDuplicates: [],
+        errors: [`Nenhuma linha válida encontrada na planilha ${sourceLabel}.`],
+        message: `Nenhuma linha válida encontrada na planilha ${sourceLabel}.`,
+      };
+    }
+
+    const allowWarnings = Boolean(options?.allowValidationWarnings);
+    const currentList = this.state.technicians ?? DEFAULT_TECHNICIANS;
+    const existingByReg = new Map(
+      currentList.map((t) => [t.registration.trim().toUpperCase(), t]),
+    );
+    const seenInBatch = new Set<string>();
+    const roleTitleUpdatesByReg = new Map<string, string>();
+    const createdTechnicians: TechnicianProfile[] = [];
+    const skippedDuplicates: string[] = [];
+    const errors: string[] = [];
+    const nowIso = new Date().toISOString();
+
+    const normalizeActive = (raw: string): boolean => {
+      const norm = raw
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+      if (['nao', 'n', 'false', '0', 'no', 'inativo'].includes(norm)) return false;
+      return true;
+    };
+
+    rows.forEach((row, idx) => {
+      const rawName = formatProperCase(row.fullName ?? '');
+      const rawReg = (row.registration ?? '').trim().toUpperCase();
+      const rawRoleTitle = (row.roleTitle ?? '').trim().replace(/\s+/g, ' ');
+
+      if (!rawName && !rawReg && !rawRoleTitle) return;
+
+      const resolvedName = rawName || (allowWarnings ? `Técnico ${row.rowNumber}` : '');
+      const resolvedReg = rawReg || (allowWarnings ? `TEC-${row.rowNumber}` : '');
+      const resolvedRoleTitle = rawRoleTitle || (allowWarnings ? 'Manutenção' : '');
+
+      if (seenInBatch.has(resolvedReg)) {
+        skippedDuplicates.push(resolvedReg);
+        return;
+      }
+
+      const existingTech = existingByReg.get(resolvedReg);
+      if (existingTech) {
+        seenInBatch.add(resolvedReg);
+        if (resolvedRoleTitle && resolvedRoleTitle !== existingTech.roleTitle.trim()) {
+          roleTitleUpdatesByReg.set(resolvedReg, resolvedRoleTitle);
+        } else {
+          skippedDuplicates.push(resolvedReg);
+        }
+        return;
+      }
+
+      if (!allowWarnings) {
+        const nameCheck = validateFullName(resolvedName);
+        if (!nameCheck.valid) {
+          errors.push(`Linha ${row.rowNumber} (${resolvedReg || 'sem matrícula'}): ${nameCheck.message}`);
+          return;
+        }
+        const regCheck = validateRegistration(resolvedReg);
+        if (!regCheck.valid) {
+          errors.push(`Linha ${row.rowNumber} (${resolvedName}): ${regCheck.message}`);
+          return;
+        }
+        if (resolvedRoleTitle.length < 2) {
+          errors.push(
+            `Linha ${row.rowNumber} (${resolvedReg}): Informe a função do técnico (mínimo 2 caracteres).`,
+          );
+          return;
+        }
+      }
+
+      seenInBatch.add(resolvedReg);
+      createdTechnicians.push({
+        id: `tech-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        fullName: resolvedName,
+        registration: resolvedReg,
+        roleTitle: resolvedRoleTitle,
+        active: normalizeActive(row.activeRaw || ''),
+        createdAt: nowIso,
+      });
+    });
+
+    const updatedRoleCount = roleTitleUpdatesByReg.size;
+
+    if (createdTechnicians.length === 0 && updatedRoleCount === 0) {
+      const msg =
+        skippedDuplicates.length > 0 && errors.length === 0
+          ? `Nenhum técnico novo importado: ${skippedDuplicates.length} matrícula(s) já existiam.`
+          : errors[0] ?? 'Nenhum técnico válido encontrado para importação.';
+      return {
+        ok: false,
+        addedCount: 0,
+        skippedDuplicates,
+        errors,
+        message: msg,
+      };
+    }
+
+    const updatedExisting =
+      updatedRoleCount > 0
+        ? currentList.map((tech) => {
+            const nextRoleTitle = roleTitleUpdatesByReg.get(tech.registration.trim().toUpperCase());
+            return nextRoleTitle ? { ...tech, roleTitle: nextRoleTitle } : tech;
+          })
+        : currentList;
+
+    const sampleRegs = [
+      ...createdTechnicians.map((t) => t.registration),
+      ...Array.from(roleTitleUpdatesByReg.keys()),
+    ]
+      .slice(0, 5)
+      .join(', ');
+
+    const totalAffected = createdTechnicians.length + updatedRoleCount;
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}`,
+      timestamp: nowIso,
+      action: 'GESTÃO_OPERADOR',
+      keyCode: 'TECNICOS',
+      slotFormatted: '—',
+      actorName: adminName,
+      requesterName: `Importação ${sourceLabel} (${totalAffected})`,
+      details: `Cadastro em lote de técnicos via ${sourceLabel}: ${createdTechnicians.length} técnico(s) adicionado(s)${updatedRoleCount > 0 ? `, ${updatedRoleCount} função(ões) atualizada(s)` : ''} (${sampleRegs}${totalAffected > 5 ? '...' : ''})${skippedDuplicates.length > 0 ? ` · ${skippedDuplicates.length} matrícula(s) duplicada(s) ignorada(s)` : ''}.`,
+    };
+
+    this.state = {
+      ...this.state,
+      technicians: [...createdTechnicians, ...updatedExisting],
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+
+    const parts: string[] = [];
+    if (createdTechnicians.length > 0) {
+      parts.push(`${createdTechnicians.length} técnico(s) cadastrado(s) via ${sourceLabel} com sucesso`);
+    }
+    if (updatedRoleCount > 0) {
+      parts.push(`${updatedRoleCount} técnico(s) atualizado(s) com a função da planilha`);
+    }
+    if (skippedDuplicates.length > 0) {
+      parts.push(`${skippedDuplicates.length} matrícula(s) duplicada(s) ignorada(s)`);
+    }
+    if (errors.length > 0) {
+      parts.push(`${errors.length} linha(s) com erro`);
+    }
+
+    return {
+      ok: true,
+      addedCount: createdTechnicians.length,
+      skippedDuplicates,
+      errors,
+      message: `${parts.join(' · ')}.`,
     };
   }
 

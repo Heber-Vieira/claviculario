@@ -129,6 +129,11 @@ import {
   type ImportableOperatorRow,
   parseExcelOrCsvOperatorsFile,
 } from '../services/excelOperators';
+import {
+  downloadTechniciansExcelTemplate,
+  type ImportableTechnicianRow,
+  parseExcelOrCsvTechniciansFile,
+} from '../services/excelTechnicians';
 import { syncOperatorsWithServer } from '../services/notificationClient';
 
 interface AdminPortalProps {
@@ -469,6 +474,28 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       roleTitle: string;
       email: string;
       pin: string;
+      reasons: string[];
+    }[];
+  } | null>(null);
+  const techSpreadsheetInputRef = useRef<HTMLInputElement | null>(null);
+  const [techBatchReport, setTechBatchReport] = useState<{
+    ok: boolean;
+    sourceLabel: 'Excel' | 'CSV';
+    message: string;
+    addedCount: number;
+    skippedDuplicates: string[];
+    errors: string[];
+  } | null>(null);
+  const [pendingTechImportReview, setPendingTechImportReview] = useState<{
+    sourceLabel: 'Excel' | 'CSV';
+    allRows: ImportableTechnicianRow[];
+    validCount: number;
+    skippedDuplicatesCount: number;
+    warningRows: {
+      rowNumber: number;
+      fullName: string;
+      registration: string;
+      roleTitle: string;
       reasons: string[];
     }[];
   } | null>(null);
@@ -1427,6 +1454,94 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     finalizeOperatorSpreadsheetImport(rowsToImport, sourceLabel, true);
   };
 
+  const finalizeTechnicianSpreadsheetImport = (
+    rows: ImportableTechnicianRow[],
+    sourceLabel: 'Excel' | 'CSV',
+    allowValidationWarnings: boolean,
+  ) => {
+    const res = keyVaultEngine.importTechniciansFromRows(rows, adminLabel, sourceLabel, {
+      allowValidationWarnings,
+    });
+    setTechBatchReport({
+      ...res,
+      sourceLabel,
+    });
+    if (res.ok) {
+      soundAlert.playSuccessChime();
+      setFeedback({ type: 'success', text: res.message });
+    } else {
+      setFeedback({ type: 'error', text: res.message });
+    }
+  };
+
+  const handleImportTechniciansSpreadsheet = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = await parseExcelOrCsvTechniciansFile(file);
+      if (!parsed.ok) {
+        const msg = parsed.error ?? 'Não foi possível interpretar a planilha selecionada.';
+        setTechBatchReport({
+          ok: false,
+          sourceLabel: parsed.formatLabel,
+          message: msg,
+          addedCount: 0,
+          skippedDuplicates: [],
+          errors: [msg],
+        });
+        setFeedback({ type: 'error', text: msg });
+        return;
+      }
+
+      const preview = keyVaultEngine.previewImportTechniciansFromRows(parsed.rows);
+      if (preview.warningRows.length > 0) {
+        setPendingTechImportReview({
+          sourceLabel: parsed.formatLabel,
+          allRows: parsed.rows,
+          validCount: preview.validRows.length,
+          skippedDuplicatesCount: preview.skippedDuplicates.length,
+          warningRows: preview.warningRows.map((w) => ({
+            rowNumber: w.rowNumber,
+            fullName: w.fullName,
+            registration: w.registration,
+            roleTitle: w.roleTitle,
+            reasons: w.reasons,
+          })),
+        });
+        return;
+      }
+
+      finalizeTechnicianSpreadsheetImport(parsed.rows, parsed.formatLabel, false);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Não foi possível ler a planilha selecionada. Verifique se o arquivo .xlsx, .xls ou .csv é válido.',
+      });
+    } finally {
+      if (techSpreadsheetInputRef.current) techSpreadsheetInputRef.current.value = '';
+    }
+  };
+
+  const handleConfirmTechImportReview = (mode: 'keep' | 'corrected') => {
+    if (!pendingTechImportReview) return;
+    const { allRows, sourceLabel, warningRows } = pendingTechImportReview;
+    const rowsToImport =
+      mode === 'keep'
+        ? allRows
+        : allRows.map((row) => {
+            const edited = warningRows.find((w) => w.rowNumber === row.rowNumber);
+            if (!edited) return row;
+            return {
+              ...row,
+              fullName: edited.fullName,
+              registration: edited.registration,
+              roleTitle: edited.roleTitle,
+            };
+          });
+    setPendingTechImportReview(null);
+    finalizeTechnicianSpreadsheetImport(rowsToImport, sourceLabel, true);
+  };
+
   const activeOpenReservationsForKeysCount = useMemo(
     () =>
       state.reservations.filter(
@@ -1619,7 +1734,35 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </div>
 
             {operatorsViewMode === 'technicians' ? (
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <input
+                  ref={techSpreadsheetInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleImportTechniciansSpreadsheet}
+                  className="hidden"
+                />
+
+                <button
+                  type="button"
+                  onClick={downloadTechniciansExcelTemplate}
+                  title="Baixar planilha modelo (.xlsx) para cadastro em lote de técnicos"
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                  Modelo Excel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => techSpreadsheetInputRef.current?.click()}
+                  title="Importar técnicos em lote via Excel (.xlsx/.xls) ou CSV"
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                  Importar Lote
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -2101,6 +2244,50 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-xs text-slate-600">
                 Técnicos cadastrados aqui têm acesso à <strong>Retirada Rápida de Chaves</strong> no claviculário usando apenas <strong>Nome</strong>, <strong>Matrícula</strong> e <strong>Função</strong> — sem necessidade de login ou senha no sistema.
               </div>
+              {techBatchReport && (
+                <div
+                  className={`rounded-2xl border p-4 space-y-2 ${
+                    techBatchReport.ok
+                      ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-800/60 dark:bg-emerald-950/30'
+                      : 'border-amber-200 bg-amber-50/80 dark:border-amber-800/60 dark:bg-amber-950/30'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-bold text-[var(--text-primary)]">
+                        Resultado do Cadastro em Lote de Técnicos ({techBatchReport.sourceLabel})
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        {techBatchReport.message}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTechBatchReport(null)}
+                      aria-label="Fechar resumo da importação de técnicos"
+                      className="rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {techBatchReport.skippedDuplicates.length > 0 && (
+                    <p className="font-mono text-[11px] text-[var(--text-secondary)]">
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        Matrículas duplicadas ignoradas ({techBatchReport.skippedDuplicates.length}):
+                      </span>{' '}
+                      {techBatchReport.skippedDuplicates.slice(0, 12).join(', ')}
+                      {techBatchReport.skippedDuplicates.length > 12 ? '...' : ''}
+                    </p>
+                  )}
+                  {techBatchReport.errors.length > 0 && (
+                    <ul className="space-y-0.5 text-xs text-red-600 dark:text-red-400">
+                      {techBatchReport.errors.slice(0, 5).map((err, i) => (
+                        <li key={i}>• {err}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -5454,6 +5641,165 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <button
                 type="button"
                 onClick={() => handleConfirmOperatorImportReview('corrected')}
+                style={{ backgroundColor: 'var(--brand-primary)' }}
+                className="inline-flex min-h-[38px] items-center rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+              >
+                Corrigir e Importar Tudo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingTechImportReview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
+                    Alertas no cadastro em lote de técnicos ({pendingTechImportReview.sourceLabel})
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                    {pendingTechImportReview.validCount} técnico(s) válido(s) ·{' '}
+                    <span className="font-semibold text-amber-600">
+                      {pendingTechImportReview.warningRows.length} linha(s) com alerta(s)
+                    </span>
+                    {pendingTechImportReview.skippedDuplicatesCount > 0
+                      ? ` · ${pendingTechImportReview.skippedDuplicatesCount} matrícula(s) duplicada(s)`
+                      : ''}
+                    . Corrija os campos abaixo ou importe mantendo como está.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingTechImportReview(null)}
+                className="rounded-lg p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                aria-label="Fechar revisão"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {pendingTechImportReview.warningRows.map((item, idx) => (
+                <div
+                  key={item.rowNumber}
+                  className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 space-y-2.5 dark:border-amber-900/60 dark:bg-amber-950/20"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                      Linha {item.rowNumber}
+                    </span>
+                    <span className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                      {item.reasons.join(' · ')}
+                    </span>
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                        Nome Completo
+                      </label>
+                      <input
+                        type="text"
+                        value={item.fullName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPendingTechImportReview((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  warningRows: prev.warningRows.map((w, i) =>
+                                    i === idx ? { ...w, fullName: val } : w,
+                                  ),
+                                }
+                              : null,
+                          );
+                        }}
+                        className="min-h-[36px] w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                        Matrícula
+                      </label>
+                      <input
+                        type="text"
+                        value={item.registration}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPendingTechImportReview((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  warningRows: prev.warningRows.map((w, i) =>
+                                    i === idx ? { ...w, registration: val } : w,
+                                  ),
+                                }
+                              : null,
+                          );
+                        }}
+                        className="min-h-[36px] w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                        Função
+                      </label>
+                      <input
+                        type="text"
+                        value={item.roleTitle}
+                        placeholder="Ex: Manutenção Elétrica"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPendingTechImportReview((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  warningRows: prev.warningRows.map((w, i) =>
+                                    i === idx ? { ...w, roleTitle: val } : w,
+                                  ),
+                                }
+                              : null,
+                          );
+                        }}
+                        className="min-h-[36px] w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3.5">
+              <button
+                type="button"
+                onClick={() => setPendingTechImportReview(null)}
+                className="inline-flex min-h-[38px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-muted)] cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmTechImportReview('keep')}
+                className="inline-flex min-h-[38px] items-center rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200 cursor-pointer"
+              >
+                Manter como está e Importar Tudo
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmTechImportReview('corrected')}
                 style={{ backgroundColor: 'var(--brand-primary)' }}
                 className="inline-flex min-h-[38px] items-center rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
               >
