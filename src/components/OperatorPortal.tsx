@@ -34,6 +34,7 @@ import {
   validateRfidTag,
 } from '../services/fieldValidation';
 import { getFloorIdentity, isGarageFloor } from '../services/floorIdentity';
+import { maskPhone, maskRegistration } from '../services/lgpdPolicy';
 import {
   buildBuildingFloors,
   DEFAULT_NOTIFICATION_SERVERS_CONFIG,
@@ -1554,7 +1555,9 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
                           <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                             {reservation.requester.department} · Mat.{' '}
                             <span className="font-mono tabular-nums">
-                              {reservation.requester.registration}
+                              {isAdminContext
+                                ? reservation.requester.registration
+                                : maskRegistration(reservation.requester.registration)}
                             </span>
                           </div>
                         </td>
@@ -1833,7 +1836,9 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
                           <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                             {reservation.requester.department} ·{' '}
                             <span className="font-mono tabular-nums">
-                              {reservation.requester.phone}
+                              {isOverdue || isAdminContext
+                                ? reservation.requester.phone
+                                : maskPhone(reservation.requester.phone)}
                             </span>
                           </div>
                         </td>

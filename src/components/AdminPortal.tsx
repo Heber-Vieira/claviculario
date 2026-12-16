@@ -55,6 +55,11 @@ import {
 } from '../services/fieldValidation';
 import { getFloorIdentity } from '../services/floorIdentity';
 import {
+  DEFAULT_LGPD_RETENTION_DAYS,
+  LGPD_POLICY_VERSION,
+} from '../services/lgpdPolicy';
+import { LgpdPolicyModal } from './LgpdPolicyModal';
+import {
   buildBuildingFloors,
   buildCabinetIds,
   DEFAULT_STRUCTURE_CONFIG,
@@ -139,6 +144,7 @@ type AdminSection =
   | 'audit'
   | 'servers'
   | 'data-backup'
+  | 'lgpd'
   | 'settings';
 
 function resizeLogoFileToDataUrl(file: File): Promise<string> {
@@ -200,6 +206,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       'audit',
       'servers',
       'data-backup',
+      'lgpd',
       'settings',
     ];
     if (validSections.includes(requestedSubTab.subTab as AdminSection)) {
@@ -431,9 +438,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     | { kind: 'delete-all-keys' }
     | { kind: 'delete-operator'; operator: OperatorUser }
     | { kind: 'delete-loss'; loss: LossReplacementRecord }
+    | { kind: 'lgpd-anonymize-expired' }
+    | { kind: 'lgpd-anonymize-subject'; query: string }
     | { kind: 'remove-logo' }
     | null
   >(null);
+  const [lgpdRetentionInput, setLgpdRetentionInput] = useState<string>(
+    String(state.lgpdSettings?.retentionDays ?? DEFAULT_LGPD_RETENTION_DAYS),
+  );
+  const [dsarQuery, setDsarQuery] = useState('');
+  const [lgpdModalOpen, setLgpdModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof state.lgpdSettings?.retentionDays === 'number') {
+      setLgpdRetentionInput(String(state.lgpdSettings.retentionDays));
+    }
+  }, [state.lgpdSettings?.retentionDays]);
   const [editingLoss, setEditingLoss] = useState<LossReplacementRecord | null>(null);
   const [lossEditError, setLossEditError] = useState<string | null>(null);
   const [lossEditForm, setLossEditForm] = useState<{
@@ -1498,6 +1518,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             }/4)`,
           },
           { id: 'data-backup', label: 'Backup' },
+          { id: 'lgpd', label: 'LGPD' },
           { id: 'settings', label: 'Configurações' },
         ]}
       />
@@ -2504,6 +2525,177 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           adminLabel={adminLabel}
           onFeedback={setFeedback}
         />
+      )}
+
+      {/* SECTION 6B: LGPD & Privacy Governance */}
+      {section === 'lgpd' && (
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-emerald-600" />
+                  <h2 className="font-display text-lg font-bold text-[#0F172A]">
+                    Governança LGPD &amp; Privacidade
+                  </h2>
+                </div>
+                <p className="mt-1 text-sm text-slate-500">
+                  Lei nº 13.709/2018 · Versão da política {state.lgpdSettings?.policyVersion ?? LGPD_POLICY_VERSION}
+                  {state.lgpdSettings?.lastRetentionCleanupAt
+                    ? ` · Última anonimização: ${new Date(state.lgpdSettings.lastRetentionCleanupAt).toLocaleString('pt-BR')}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLgpdModalOpen(true)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] cursor-pointer"
+              >
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                Ver Política Completa
+              </button>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-5 space-y-4">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-[#0F172A]">
+                    Retenção e Anonimização Automática
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                    Define por quantos dias os dados pessoais (nome, matrícula, e-mail e telefone) de reservas já encerradas ficam visíveis antes de serem elegíveis à anonimização em lote.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="min-w-[160px] flex-1">
+                    <label
+                      htmlFor="lgpd-retention-days"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Prazo de Retenção (dias)
+                    </label>
+                    <input
+                      id="lgpd-retention-days"
+                      type="number"
+                      min={30}
+                      max={3650}
+                      value={lgpdRetentionInput}
+                      onChange={(e) => setLgpdRetentionInput(e.target.value)}
+                      className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parsed = Number.parseInt(lgpdRetentionInput, 10);
+                      if (Number.isNaN(parsed) || parsed < 30) {
+                        setFeedback({
+                          type: 'error',
+                          text: 'Informe um prazo de retenção mínimo de 30 dias.',
+                        });
+                        return;
+                      }
+                      const res = keyVaultEngine.updateLgpdRetentionDays(parsed, adminLabel);
+                      if (res.ok) soundAlert.playSuccessChime();
+                      setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+                    }}
+                    className="min-h-[42px] rounded-xl bg-[var(--brand-primary)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-primary-hover)] cursor-pointer"
+                  >
+                    Salvar Prazo
+                  </button>
+                </div>
+
+                <div className="border-t border-slate-200 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setPendingConfirm({ kind: 'lgpd-anonymize-expired' })}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                  >
+                    <ShieldAlert className="h-4 w-4" />
+                    Anonimizar Reservas Expiradas Agora
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-5 space-y-4">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-[#0F172A]">
+                    Direitos do Titular (Art. 18 · DSAR)
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                    Busque por matrícula ou e-mail do titular para exportar seus registros em JSON (acesso/portabilidade) ou anonimizar seus dados pessoais sob demanda.
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lgpd-dsar-query"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Matrícula ou E-mail do Titular
+                  </label>
+                  <input
+                    id="lgpd-dsar-query"
+                    type="text"
+                    value={dsarQuery}
+                    onChange={(e) => setDsarQuery(e.target.value)}
+                    placeholder="Ex: MAT-84512 ou nome@empresa.com.br"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = keyVaultEngine.exportDataSubjectReport(dsarQuery, adminLabel);
+                      if (res.ok && res.reportJson) {
+                        const blob = new Blob([res.reportJson], {
+                          type: 'application/json;charset=utf-8;',
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `lgpd-titular-${new Date().toISOString().slice(0, 10)}.json`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                        soundAlert.playSuccessChime();
+                      }
+                      setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" />
+                    Exportar Dados (JSON)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (dsarQuery.trim().length < 3) {
+                        setFeedback({
+                          type: 'error',
+                          text: 'Informe ao menos 3 caracteres da matrícula ou e-mail do titular.',
+                        });
+                        return;
+                      }
+                      setPendingConfirm({
+                        kind: 'lgpd-anonymize-subject',
+                        query: dsarQuery.trim(),
+                      });
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 text-xs font-semibold text-[#DC2626] hover:bg-red-100 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Anonimizar Titular
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* SECTION 6: Settings (Logo Upload + Color Palettes + Overdue Tolerance) */}
@@ -4160,7 +4352,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 ? `Excluir operador ${pendingConfirm.operator.fullName}?`
                 : pendingConfirm?.kind === 'delete-loss'
                   ? `Excluir perda ${pendingConfirm.loss.oldKeyCode} → ${pendingConfirm.loss.newKeyCode}?`
-                  : 'Remover logotipo da empresa?'
+                  : pendingConfirm?.kind === 'lgpd-anonymize-expired'
+                    ? 'Anonimizar reservas expiradas (LGPD)?'
+                    : pendingConfirm?.kind === 'lgpd-anonymize-subject'
+                      ? `Anonimizar dados de "${pendingConfirm.query}"?`
+                      : 'Remover logotipo da empresa?'
         }
         description={
           pendingConfirm?.kind === 'delete-all-keys'
@@ -4171,7 +4367,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 ? `Deseja realmente remover ${pendingConfirm.operator.fullName} (Matrícula ${pendingConfirm.operator.registration}) da equipe?`
                 : pendingConfirm?.kind === 'delete-loss'
                   ? `Deseja realmente excluir o registro de perda do Slot ${pendingConfirm.loss.slotFormatted} (${pendingConfirm.loss.keyName})?`
-                  : 'Deseja realmente remover o logotipo personalizado e restaurar o emblema padrão ClaviTech?'
+                  : pendingConfirm?.kind === 'lgpd-anonymize-expired'
+                    ? `Serão anonimizados os dados pessoais de todas as reservas encerradas há mais de ${state.lgpdSettings?.retentionDays ?? DEFAULT_LGPD_RETENTION_DAYS} dias.`
+                    : pendingConfirm?.kind === 'lgpd-anonymize-subject'
+                      ? `Os dados pessoais (nome, matrícula, e-mail, telefone e setor) vinculados a "${pendingConfirm.query}" serão anonimizados permanentemente.`
+                      : 'Deseja realmente remover o logotipo personalizado e restaurar o emblema padrão ClaviTech?'
         }
         details={
           pendingConfirm?.kind === 'delete-all-keys'
@@ -4198,7 +4398,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       `A chave substituta (${pendingConfirm.loss.newKeyCode}) será revertida para o código original ${pendingConfirm.loss.oldKeyCode} (${pendingConfirm.loss.oldRfidTag}).`,
                       'A exclusão e a reversão ficarão registradas na trilha de auditoria.',
                     ]
-                  : undefined
+                  : pendingConfirm?.kind === 'lgpd-anonymize-expired' ||
+                      pendingConfirm?.kind === 'lgpd-anonymize-subject'
+                    ? [
+                        'O histórico técnico das chaves (código, gabinete, slot e horários) continuará preservado.',
+                        'Esta ação é irreversível e será registrada no Log de Auditoria.',
+                      ]
+                    : undefined
         }
         confirmLabel={
           pendingConfirm?.kind === 'delete-all-keys'
@@ -4207,7 +4413,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               ? 'Sim, Remover Logotipo'
               : pendingConfirm?.kind === 'delete-loss'
                 ? 'Sim, Excluir e Reverter'
-                : 'Sim, Excluir'
+                : pendingConfirm?.kind === 'lgpd-anonymize-expired' ||
+                    pendingConfirm?.kind === 'lgpd-anonymize-subject'
+                  ? 'Sim, Anonimizar'
+                  : 'Sim, Excluir'
         }
         cancelLabel="Cancelar"
         onCancel={() => setPendingConfirm(null)}
@@ -4221,10 +4430,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             executeDeleteOperator(pendingConfirm.operator);
           } else if (pendingConfirm.kind === 'delete-loss') {
             executeDeleteLoss(pendingConfirm.loss.id);
+          } else if (pendingConfirm.kind === 'lgpd-anonymize-expired') {
+            const res = keyVaultEngine.anonymizeExpiredReservations(adminLabel);
+            if (res.ok) soundAlert.playSuccessChime();
+            setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+            setPendingConfirm(null);
+          } else if (pendingConfirm.kind === 'lgpd-anonymize-subject') {
+            const res = keyVaultEngine.anonymizeDataSubject(pendingConfirm.query, adminLabel);
+            if (res.ok) {
+              soundAlert.playSuccessChime();
+              setDsarQuery('');
+            }
+            setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+            setPendingConfirm(null);
           } else if (pendingConfirm.kind === 'remove-logo') {
             executeRemoveLogo();
           }
         }}
+      />
+
+      <LgpdPolicyModal
+        isOpen={lgpdModalOpen}
+        onClose={() => setLgpdModalOpen(false)}
+        companyName={state.companyName}
+        retentionDays={state.lgpdSettings?.retentionDays}
       />
 
       {editingLoss && (

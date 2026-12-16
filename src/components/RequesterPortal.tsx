@@ -38,6 +38,8 @@ import {
   toLocalDateTimeInput,
 } from '../services/keyVaultEngine';
 import { soundAlert } from '../services/soundAlert';
+import { LGPD_POLICY_VERSION } from '../services/lgpdPolicy';
+import { LgpdPolicyModal } from './LgpdPolicyModal';
 import type {
   BookingValidationResult,
   KeyReservation,
@@ -126,6 +128,8 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
   const [durationMinutes, setDurationMinutes] = useState<number>(60);
   const [fieldErrors, setFieldErrors] = useState<RequesterFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [lgpdAccepted, setLgpdAccepted] = useState<boolean>(false);
+  const [lgpdModalOpen, setLgpdModalOpen] = useState<boolean>(false);
   const [bookingResult, setBookingResult] = useState<BookingValidationResult | null>(null);
   const [expirationPopup, setExpirationPopup] = useState<{
     reservation: KeyReservation;
@@ -293,6 +297,11 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
       return;
     }
 
+    if (!lgpdAccepted) {
+      setFormError('É necessário concordar com a Política de Privacidade (LGPD) para confirmar a reserva.');
+      return;
+    }
+
     const dueDate = new Date(pickupDate.getTime() + durationMinutes * 60_000);
     const pickupAt = toLocalDateTimeInput(pickupDate);
     const dueAt = toLocalDateTimeInput(dueDate);
@@ -305,6 +314,8 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
       requester,
       pickupAt,
       dueAt,
+      lgpdConsentAt: new Date().toISOString(),
+      lgpdPolicyVersion: LGPD_POLICY_VERSION,
     });
 
     setBookingResult(result);
@@ -1023,6 +1034,36 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                   </div>
                 )}
 
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={lgpdAccepted}
+                      onChange={(e) => {
+                        setLgpdAccepted(e.target.checked);
+                        if (e.target.checked && formError?.includes('LGPD')) {
+                          setFormError(null);
+                        }
+                      }}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[var(--brand-primary)]"
+                    />
+                    <span className="text-xs leading-relaxed text-slate-600">
+                      Li e concordo com a{' '}
+                      <button
+                        type="button"
+                        onClick={() => setLgpdModalOpen(true)}
+                        className="font-semibold text-[var(--brand-primary)] underline hover:opacity-80 cursor-pointer"
+                      >
+                        Política de Privacidade e Tratamento de Dados (LGPD)
+                      </button>
+                      , ciente de que meus dados serão usados exclusivamente para controle de retirada, devolução e auditoria de chaves.
+                    </span>
+                  </label>
+                  <p className="pl-6 text-[11px] text-slate-400">
+                    Utilizamos armazenamento local (localStorage) estritamente funcional para manter sua sessão e preferências.
+                  </p>
+                </div>
+
                 {formError && (
                   <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#DC2626] dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300">
                     {formError}
@@ -1705,6 +1746,12 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
           </div>
         </div>
       )}
+      <LgpdPolicyModal
+        isOpen={lgpdModalOpen}
+        onClose={() => setLgpdModalOpen(false)}
+        companyName={state.companyName}
+        retentionDays={state.lgpdSettings?.retentionDays}
+      />
     </div>
   );
 };

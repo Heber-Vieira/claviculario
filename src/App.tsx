@@ -25,6 +25,7 @@ import {
   type HelpProfileTab,
   resolveHelpProfileFromPortal,
 } from './components/HelpCenterModal';
+import { LgpdPolicyModal } from './components/LgpdPolicyModal';
 import { OperationalDashboard } from './components/OperationalDashboard';
 import { OperatorPortal } from './components/OperatorPortal';
 import { RequesterPortal } from './components/RequesterPortal';
@@ -178,6 +179,7 @@ export default function App() {
   const [handoverToast, setHandoverToast] = useState<string | null>(null);
   const [confirmDemoReset, setConfirmDemoReset] = useState<boolean>(false);
   const [helpCenterOpen, setHelpCenterOpen] = useState<boolean>(false);
+  const [lgpdFooterModalOpen, setLgpdFooterModalOpen] = useState<boolean>(false);
   const [tourOpen, setTourOpen] = useState<boolean>(false);
   const [tourProfile, setTourProfile] = useState<HelpProfileTab>('solicitante');
   const [showFirstAccessTourHint, setShowFirstAccessTourHint] = useState<boolean>(() => {
@@ -948,6 +950,13 @@ export default function App() {
                   Restaurar dados iniciais
                 </button>
               ))}
+            <button
+              type="button"
+              onClick={() => setLgpdFooterModalOpen(true)}
+              className="font-medium text-[var(--primary-color)] hover:underline cursor-pointer"
+            >
+              Política de Privacidade (LGPD · Lei nº 13.709/2018)
+            </button>
           </div>
         </footer>
         )}
@@ -1086,6 +1095,18 @@ export default function App() {
           </button>
         </div>
       )}
+      <LgpdPolicyModal
+        isOpen={lgpdFooterModalOpen}
+        onClose={() => setLgpdFooterModalOpen(false)}
+        companyName={state.companyName}
+        retentionDays={state.lgpdSettings?.retentionDays}
+      />
+      <LgpdPolicyModal
+        isOpen={lgpdFooterModalOpen}
+        onClose={() => setLgpdFooterModalOpen(false)}
+        companyName={state.companyName}
+        retentionDays={state.lgpdSettings?.retentionDays}
+      />
     </div>
   );
 }

@@ -84,6 +84,8 @@ export interface KeyReservation {
   releaseJustification?: string;
   isInternalMaintenance?: boolean;
   retroactiveAudit?: boolean;
+  lgpdConsentAt?: string;
+  lgpdPolicyVersion?: string;
   createdAt: string;
 }
 
@@ -330,6 +332,12 @@ export interface PhysicalOrgTrainingAck {
   signatureCode: string;
 }
 
+export interface LgpdSettings {
+  retentionDays: number;
+  policyVersion: string;
+  lastRetentionCleanupAt?: string;
+}
+
 export interface KeyVaultState {
   keys: VaultKey[];
   reservations: KeyReservation[];
@@ -349,4 +357,5 @@ export interface KeyVaultState {
   operatorCanAccessRequester?: boolean;
   notificationServers?: NotificationServersConfig;
   physicalTrainingAcks?: PhysicalOrgTrainingAck[];
+  lgpdSettings?: LgpdSettings;
 }

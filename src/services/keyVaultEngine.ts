@@ -1,3 +1,8 @@
+import {
+  ANONYMIZED_PLACEHOLDER,
+  DEFAULT_LGPD_RETENTION_DAYS,
+  LGPD_POLICY_VERSION,
+} from './lgpdPolicy';
 import type {
   AuditActionType,
   AuditLogEntry,
@@ -659,6 +664,10 @@ function createInitialState(): KeyVaultState {
     operatorCanAccessRequester: false,
     notificationServers: DEFAULT_NOTIFICATION_SERVERS_CONFIG,
     physicalTrainingAcks: [],
+    lgpdSettings: {
+      retentionDays: DEFAULT_LGPD_RETENTION_DAYS,
+      policyVersion: LGPD_POLICY_VERSION,
+    },
   };
 }
 
@@ -1035,6 +1044,8 @@ class KeyVaultEngine {
     requester: RequesterInfo;
     pickupAt: string;
     dueAt: string;
+    lgpdConsentAt?: string;
+    lgpdPolicyVersion?: string;
   }): BookingValidationResult {
     const key = this.state.keys.find((k) => k.id === params.keyId);
     if (!key) {
@@ -1149,6 +1160,8 @@ class KeyVaultEngine {
       dueAt: new Date(params.dueAt).toISOString(),
       status: 'Aprovada',
       chargeCount: 0,
+      lgpdConsentAt: params.lgpdConsentAt ?? new Date().toISOString(),
+      lgpdPolicyVersion: params.lgpdPolicyVersion ?? LGPD_POLICY_VERSION,
       createdAt: new Date().toISOString(),
     };
 
@@ -2051,6 +2064,297 @@ class KeyVaultEngine {
       message: linkedKey
         ? `Registro de perda excluído e chave revertida para ${target.oldKeyCode}.`
         : `Registro de perda ${target.oldKeyCode} → ${target.newKeyCode} excluído.`,
+    };
+  }
+
+  public updateLgpdRetentionDays(
+    days: number,
+    adminName: string,
+  ): { ok: boolean; message: string } {
+    const clamped = Math.max(30, Math.min(3650, Math.round(days)));
+    const prev = this.state.lgpdSettings ?? {
+      retentionDays: DEFAULT_LGPD_RETENTION_DAYS,
+      policyVersion: LGPD_POLICY_VERSION,
+    };
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'BACKUP_SISTEMA',
+      keyCode: 'LGPD',
+      slotFormatted: '—',
+      actorName: adminName,
+      requesterName: '—',
+      details: `Política de retenção LGPD atualizada pelo administrador (${adminName}) para ${clamped} dias.`,
+    };
+    this.state = {
+      ...this.state,
+      lgpdSettings: {
+        ...prev,
+        retentionDays: clamped,
+        policyVersion: LGPD_POLICY_VERSION,
+      },
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+    return {
+      ok: true,
+      message: `Prazo de retenção LGPD definido para ${clamped} dias.`,
+    };
+  }
+
+  public anonymizeExpiredReservations(adminName: string): {
+    ok: boolean;
+    message: string;
+    count: number;
+  } {
+    const settings = this.state.lgpdSettings ?? {
+      retentionDays: DEFAULT_LGPD_RETENTION_DAYS,
+      policyVersion: LGPD_POLICY_VERSION,
+    };
+    const cutoffMs = Date.now() - settings.retentionDays * 24 * 60 * 60_000;
+    let count = 0;
+
+    const updatedReservations = this.state.reservations.map((r) => {
+      const isClosed =
+        r.status === 'Devolvida' || r.status === 'Cancelada' || r.status === 'Perdida';
+      const refTime = new Date(r.returnedAt ?? r.dueAt ?? r.createdAt).getTime();
+      const alreadyAnon = r.requester.fullName === ANONYMIZED_PLACEHOLDER;
+      if (!isClosed || alreadyAnon || Number.isNaN(refTime) || refTime >= cutoffMs) {
+        return r;
+      }
+      count += 1;
+      const anonTag = `ANON-${r.id.slice(-4).toUpperCase()}`;
+      return {
+        ...r,
+        requester: {
+          fullName: ANONYMIZED_PLACEHOLDER,
+          registration: anonTag,
+          department: 'Anonimizado',
+          email: 'anonimizado@lgpd.local',
+          phone: '',
+        },
+        returnedBy: r.returnedBy
+          ? {
+              ...r.returnedBy,
+              fullName: ANONYMIZED_PLACEHOLDER,
+              registration: anonTag,
+            }
+          : undefined,
+      };
+    });
+
+    if (count === 0) {
+      return {
+        ok: false,
+        count: 0,
+        message: `Nenhuma reserva encerrada há mais de ${settings.retentionDays} dias pendente de anonimização.`,
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: nowIso,
+      action: 'BACKUP_SISTEMA',
+      keyCode: 'LGPD',
+      slotFormatted: '—',
+      actorName: adminName,
+      requesterName: '—',
+      details: `Anonimização em lote LGPD executada por ${adminName}: ${count} reserva(s) encerrada(s) há mais de ${settings.retentionDays} dias anonimizada(s).`,
+    };
+
+    this.state = {
+      ...this.state,
+      reservations: updatedReservations,
+      lgpdSettings: {
+        ...settings,
+        lastRetentionCleanupAt: nowIso,
+      },
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+    return {
+      ok: true,
+      count,
+      message: `${count} reserva(s) encerrada(s) anonimizada(s) conforme política LGPD (${settings.retentionDays} dias).`,
+    };
+  }
+
+  public exportDataSubjectReport(
+    query: string,
+    adminName: string,
+  ): { ok: boolean; message: string; reportJson?: string; matchCount?: number } {
+    const q = query.trim().toLowerCase();
+    if (q.length < 3) {
+      return {
+        ok: false,
+        message: 'Informe ao menos 3 caracteres da matrícula ou e-mail do titular.',
+      };
+    }
+
+    const matchesPerson = (p: RequesterInfo) =>
+      p.registration.toLowerCase() === q ||
+      p.email.toLowerCase() === q ||
+      p.registration.toLowerCase().includes(q) ||
+      p.email.toLowerCase().includes(q);
+
+    const reservations = this.state.reservations.filter((r) => matchesPerson(r.requester));
+    const losses = this.state.lossHistory.filter((l) => matchesPerson(l.responsiblePerson));
+    const operators = this.state.operators
+      .filter(
+        (o) =>
+          o.registration.toLowerCase() === q ||
+          o.email.toLowerCase() === q ||
+          o.registration.toLowerCase().includes(q) ||
+          o.email.toLowerCase().includes(q),
+      )
+      .map(({ pin: _pin, ...rest }) => rest);
+
+    const total = reservations.length + losses.length + operators.length;
+    if (total === 0) {
+      return {
+        ok: false,
+        message: `Nenhum registro encontrado para o titular "${query.trim()}".`,
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: nowIso,
+      action: 'BACKUP_SISTEMA',
+      keyCode: 'LGPD-DSAR',
+      slotFormatted: '—',
+      actorName: adminName,
+      requesterName: query.trim(),
+      details: `Exportação de dados do titular (Art. 18 LGPD) realizada por ${adminName} para "${query.trim()}" (${total} registro(s)).`,
+    };
+
+    this.state = {
+      ...this.state,
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+
+    const payload = {
+      exportedAt: nowIso,
+      policyVersion: this.state.lgpdSettings?.policyVersion ?? LGPD_POLICY_VERSION,
+      query: query.trim(),
+      reservations,
+      lossHistory: losses,
+      operators,
+    };
+
+    return {
+      ok: true,
+      matchCount: total,
+      message: `Relatório LGPD gerado com ${total} registro(s) para "${query.trim()}".`,
+      reportJson: JSON.stringify(payload, null, 2),
+    };
+  }
+
+  public anonymizeDataSubject(
+    query: string,
+    adminName: string,
+  ): { ok: boolean; message: string; count?: number } {
+    const q = query.trim().toLowerCase();
+    if (q.length < 3) {
+      return {
+        ok: false,
+        message: 'Informe ao menos 3 caracteres da matrícula ou e-mail do titular.',
+      };
+    }
+
+    const matchesPerson = (p: RequesterInfo) =>
+      p.registration.toLowerCase() === q ||
+      p.email.toLowerCase() === q ||
+      p.registration.toLowerCase().includes(q) ||
+      p.email.toLowerCase().includes(q);
+
+    const hasActiveLoan = this.state.reservations.some(
+      (r) =>
+        matchesPerson(r.requester) &&
+        (r.status === 'Aprovada' || r.status === 'Em Uso' || r.status === 'Atrasada'),
+    );
+    if (hasActiveLoan) {
+      return {
+        ok: false,
+        message:
+          'Não é possível anonimizar este titular enquanto houver reserva aprovada, chave em uso ou devolução em atraso.',
+      };
+    }
+
+    let count = 0;
+    const anonSuffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const anonPerson = (): RequesterInfo => ({
+      fullName: ANONYMIZED_PLACEHOLDER,
+      registration: `ANON-${anonSuffix}`,
+      department: 'Anonimizado',
+      email: 'anonimizado@lgpd.local',
+      phone: '',
+    });
+
+    const updatedReservations = this.state.reservations.map((r) => {
+      if (!matchesPerson(r.requester) || r.requester.fullName === ANONYMIZED_PLACEHOLDER) {
+        return r;
+      }
+      count += 1;
+      return {
+        ...r,
+        requester: anonPerson(),
+        returnedBy: r.returnedBy
+          ? {
+              ...r.returnedBy,
+              fullName: ANONYMIZED_PLACEHOLDER,
+              registration: `ANON-${anonSuffix}`,
+            }
+          : undefined,
+      };
+    });
+
+    const updatedLossHistory = this.state.lossHistory.map((l) => {
+      if (
+        !matchesPerson(l.responsiblePerson) ||
+        l.responsiblePerson.fullName === ANONYMIZED_PLACEHOLDER
+      ) {
+        return l;
+      }
+      count += 1;
+      return {
+        ...l,
+        responsiblePerson: anonPerson(),
+      };
+    });
+
+    if (count === 0) {
+      return {
+        ok: false,
+        message: `Nenhum registro elegível para anonimização encontrado para "${query.trim()}".`,
+      };
+    }
+
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'BACKUP_SISTEMA',
+      keyCode: 'LGPD-DSAR',
+      slotFormatted: '—',
+      actorName: adminName,
+      requesterName: `ANON-${anonSuffix}`,
+      details: `Anonimização sob demanda (Art. 18 LGPD) executada por ${adminName} para "${query.trim()}": ${count} registro(s) anonimizado(s).`,
+    };
+
+    this.state = {
+      ...this.state,
+      reservations: updatedReservations,
+      lossHistory: updatedLossHistory,
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+    return {
+      ok: true,
+      count,
+      message: `${count} registro(s) do titular anonimizado(s) com sucesso (Art. 18 LGPD).`,
     };
   }
 
