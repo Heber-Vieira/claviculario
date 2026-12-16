@@ -702,12 +702,40 @@ class KeyVaultEngine {
   private remoteSyncTimer: number | null = null;
   private remoteSyncEnabled = false;
   private isHydratingRemote = false;
+  private isPushingRemote = false;
+  private broadcastChannel: BroadcastChannel | null = null;
 
   constructor() {
     this.state = this.loadState();
     this.syncOverdueStatuses();
     if (typeof window !== 'undefined') {
       void this.bootstrapFromServer();
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          this.broadcastChannel = new BroadcastChannel('clavitech_vault_sync');
+          this.broadcastChannel.onmessage = (event) => {
+            const incoming = event.data?.state as KeyVaultState | undefined;
+            if (!incoming || !Array.isArray(incoming.keys) || !Array.isArray(incoming.reservations)) {
+              return;
+            }
+            this.isHydratingRemote = true;
+            try {
+              this.state = {
+                ...this.state,
+                ...incoming,
+              };
+              this.syncOverdueStatuses();
+              this.persist();
+              const snapshot = this.getState();
+              this.listeners.forEach((fn) => fn(snapshot));
+            } finally {
+              this.isHydratingRemote = false;
+            }
+          };
+        } catch {
+          this.broadcastChannel = null;
+        }
+      }
       window.addEventListener('storage', (event) => {
         if (event.key !== STORAGE_KEY || !event.newValue) return;
         try {
@@ -741,7 +769,12 @@ class KeyVaultEngine {
   }
 
   private async refreshFromServerIfIdle(): Promise<void> {
-    if (!this.remoteSyncEnabled || this.remoteSyncTimer !== null || this.isHydratingRemote) {
+    if (
+      this.remoteSyncTimer !== null ||
+      this.isHydratingRemote ||
+      this.isPushingRemote ||
+      (typeof navigator !== 'undefined' && navigator.onLine === false)
+    ) {
       return;
     }
     try {
@@ -753,7 +786,9 @@ class KeyVaultEngine {
         hasData?: boolean;
         state?: Partial<KeyVaultState> | null;
       };
-      if (!data.ok || !data.configured || !data.hasData || !data.state) return;
+      if (!data.ok || !data.configured) return;
+      this.remoteSyncEnabled = true;
+      if (!data.hasData || !data.state) return;
 
       const nextReservations = Array.isArray(data.state.reservations)
         ? data.state.reservations
@@ -844,6 +879,7 @@ class KeyVaultEngine {
   }
 
   private async pushStateToServer(snapshot: KeyVaultState): Promise<void> {
+    this.isPushingRemote = true;
     try {
       await fetch('/api/vault/state', {
         method: 'PUT',
@@ -852,6 +888,8 @@ class KeyVaultEngine {
       });
     } catch {
       // Offline fallback preserved in localStorage
+    } finally {
+      this.isPushingRemote = false;
     }
   }
 
@@ -1022,6 +1060,13 @@ class KeyVaultEngine {
     this.persist();
     this.scheduleRemoteSync();
     const snapshot = this.getState();
+    if (!this.isHydratingRemote && this.broadcastChannel) {
+      try {
+        this.broadcastChannel.postMessage({ state: snapshot });
+      } catch {
+        // Ignore broadcast errors
+      }
+    }
     this.listeners.forEach((fn) => fn(snapshot));
   }
 

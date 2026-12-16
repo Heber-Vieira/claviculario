@@ -546,8 +546,9 @@ export default function App() {
         : (requestedTarget ?? 'dashboard'),
     );
 
+    const latestReservations = keyVaultEngine.getState().reservations;
     const now = new Date();
-    const todayApprovedSorted = state.reservations
+    const todayApprovedSorted = latestReservations
       .filter((r) => {
         if (r.status !== 'Aprovada') return false;
         const d = new Date(r.pickupAt);
@@ -561,7 +562,7 @@ export default function App() {
       .map((r) => r.id);
 
     knownApprovedReservationIdsRef.current = new Set(
-      state.reservations.filter((r) => r.status === 'Aprovada').map((r) => r.id),
+      latestReservations.filter((r) => r.status === 'Aprovada').map((r) => r.id),
     );
 
     if (todayApprovedSorted.length > 0) {
