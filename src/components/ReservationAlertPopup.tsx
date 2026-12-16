@@ -180,7 +180,7 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="reservation-alert-popup-title"
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs overflow-y-auto"
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs overflow-y-auto"
       >
         <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0F172A] shadow-2xl dark:border-slate-700 dark:bg-[#111827] dark:text-white my-auto">
           {/* Top Alert Header */}

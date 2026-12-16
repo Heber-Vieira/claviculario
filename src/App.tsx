@@ -666,6 +666,23 @@ export default function App() {
             setTourOpen(false);
           }}
         />
+
+        {authenticatedUser && (
+          <ReservationAlertPopup
+            state={state}
+            reservationIds={reservationAlertQueue}
+            operatorLabel={`${authenticatedUser.fullName} (${authenticatedUser.registration})`}
+            isAdminContext={authenticatedUser.role === 'Administrador'}
+            onDismissOne={(id) =>
+              setReservationAlertQueue((prev) => prev.filter((item) => item !== id))
+            }
+            onDismissAll={() => setReservationAlertQueue([])}
+            onLocateInCabinet={() => {
+              setIsPreviewExclusive(false);
+              setActivePortal('operador');
+            }}
+          />
+        )}
       </div>
     );
   }
