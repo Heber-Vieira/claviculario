@@ -207,6 +207,22 @@ export function buildCabinetIds(cabinetCount: number): CabinetId[] {
   return Array.from({ length: safeCount }, (_, i) => String.fromCharCode(65 + i));
 }
 
+export function getSlotsForCabinet(
+  config: BuildingStructureConfig,
+  cabinetId: CabinetId,
+): number {
+  const custom = config.cabinetSlots?.[cabinetId];
+  const raw = typeof custom === 'number' && Number.isFinite(custom) ? custom : config.slotsPerCabinet;
+  return Math.max(1, Math.min(500, Math.round(raw || 100)));
+}
+
+export function getTotalCapacity(config: BuildingStructureConfig): number {
+  return buildCabinetIds(config.cabinetCount).reduce(
+    (sum, id) => sum + getSlotsForCabinet(config, id),
+    0,
+  );
+}
+
 export function buildCabinetMetaList(
   config: BuildingStructureConfig,
   keys: VaultKey[],
@@ -218,11 +234,13 @@ export function buildCabinetMetaList(
   endSlot: number;
 }[] {
   const ids = buildCabinetIds(config.cabinetCount);
-  const perCab = Math.max(1, config.slotsPerCabinet);
-  return ids.map((id, index) => {
+  let cursor = 1;
+  return ids.map((id) => {
+    const cabSize = getSlotsForCabinet(config, id);
     const cabKeys = keys.filter((k) => k.cabinet === id);
-    const startSlot = index * perCab + 1;
-    const configuredEnd = (index + 1) * perCab;
+    const startSlot = cursor;
+    const configuredEnd = cursor + cabSize - 1;
+    cursor = configuredEnd + 1;
     const maxKeySlot = cabKeys.length > 0 ? Math.max(...cabKeys.map((k) => k.slot)) : 0;
     const minKeySlot = cabKeys.length > 0 ? Math.min(...cabKeys.map((k) => k.slot)) : startSlot;
     const effectiveStart = Math.min(startSlot, minKeySlot);
@@ -286,8 +304,22 @@ export function formatSlot(slot: number): string {
   return String(slot).padStart(3, '0');
 }
 
-export function getCabinetBySlot(slot: number, slotsPerCabinet: number = 100): CabinetId {
-  const safePerCab = Math.max(1, slotsPerCabinet);
+export function getCabinetBySlot(
+  slot: number,
+  slotsPerCabinetOrConfig: number | BuildingStructureConfig = 100,
+): CabinetId {
+  if (typeof slotsPerCabinetOrConfig === 'object' && slotsPerCabinetOrConfig !== null) {
+    const ids = buildCabinetIds(slotsPerCabinetOrConfig.cabinetCount);
+    let cursor = 1;
+    for (const id of ids) {
+      const size = getSlotsForCabinet(slotsPerCabinetOrConfig, id);
+      const end = cursor + size - 1;
+      if (slot <= end) return id;
+      cursor = end + 1;
+    }
+    return ids[ids.length - 1] ?? 'A';
+  }
+  const safePerCab = Math.max(1, slotsPerCabinetOrConfig);
   const idx = Math.max(0, Math.min(25, Math.floor((slot - 1) / safePerCab)));
   return String.fromCharCode(65 + idx);
 }
@@ -4071,7 +4103,20 @@ class KeyVaultEngine {
     const garageTopIsPlaza = Boolean(config.garageTopIsPlaza);
     const garagePlazaLabel = config.garagePlazaLabel.trim() || 'Praça';
     const cabinetCount = Math.max(1, Math.min(10, Math.round(config.cabinetCount)));
-    const slotsPerCabinet = Math.max(10, Math.min(150, Math.round(config.slotsPerCabinet)));
+    const slotsPerCabinet = Math.max(1, Math.min(500, Math.round(config.slotsPerCabinet)));
+    const cabinetIds = buildCabinetIds(cabinetCount);
+    const normalizedCabinetSlots: Record<string, number> = {};
+    let hasCustomCabinetSlots = false;
+    if (config.cabinetSlots) {
+      for (const id of cabinetIds) {
+        const val = config.cabinetSlots[id];
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          const clamped = Math.max(1, Math.min(500, Math.round(val)));
+          normalizedCabinetSlots[id] = clamped;
+          if (clamped !== slotsPerCabinet) hasCustomCabinetSlots = true;
+        }
+      }
+    }
 
     const prevConfig = this.state.structureConfig ?? DEFAULT_STRUCTURE_CONFIG;
     const nextConfig: BuildingStructureConfig = {
@@ -4083,12 +4128,16 @@ class KeyVaultEngine {
       garagePlazaLabel,
       cabinetCount,
       slotsPerCabinet,
+      ...(hasCustomCabinetSlots ? { cabinetSlots: normalizedCabinetSlots } : {}),
     };
 
     const { sedeFloors, garageFloors, allFloors: newFloors } = buildBuildingFloors(nextConfig);
-    const targetCapacity = cabinetCount * slotsPerCabinet;
+    const targetCapacity = getTotalCapacity(nextConfig);
     const cabinetsChanged =
-      cabinetCount !== prevConfig.cabinetCount || slotsPerCabinet !== prevConfig.slotsPerCabinet;
+      cabinetCount !== prevConfig.cabinetCount ||
+      slotsPerCabinet !== prevConfig.slotsPerCabinet ||
+      JSON.stringify(nextConfig.cabinetSlots ?? {}) !==
+        JSON.stringify(prevConfig.cabinetSlots ?? {});
     const floorsChanged =
       floorCount !== prevConfig.floorCount ||
       includeGroundFloor !== prevConfig.includeGroundFloor ||
@@ -4148,7 +4197,7 @@ class KeyVaultEngine {
           const template = getTemplateForFloor(k.slot, mappedFloor, newFloors);
           existingBySlot.set(k.slot, {
             ...k,
-            cabinet: getCabinetBySlot(k.slot, slotsPerCabinet),
+            cabinet: getCabinetBySlot(k.slot, nextConfig),
             floor: mappedFloor,
             name:
               mappedFloor !== k.floor && (isGarageFloor(mappedFloor) || isGarageFloor(k.floor))
@@ -4168,7 +4217,10 @@ class KeyVaultEngine {
         if (existing) {
           nextKeys.push(existing);
         } else {
-          nextKeys.push(createKeyForSlot(slot, slotsPerCabinet, targetCapacity, newFloors));
+          nextKeys.push(
+            createKeyForSlot(slot, slotsPerCabinet, targetCapacity, newFloors),
+          );
+          nextKeys[nextKeys.length - 1].cabinet = getCabinetBySlot(slot, nextConfig);
         }
       }
     }

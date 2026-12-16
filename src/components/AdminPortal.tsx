@@ -344,6 +344,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [structSlotsPerCab, setStructSlotsPerCab] = useState<string>(
     String(structureConfig.slotsPerCabinet),
   );
+  const [structCabinetSlots, setStructCabinetSlots] = useState<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+    if (structureConfig.cabinetSlots) {
+      Object.entries(structureConfig.cabinetSlots).forEach(([k, v]) => {
+        out[k] = String(v);
+      });
+    }
+    return out;
+  });
 
   useEffect(() => {
     setStructFloorCount(String(structureConfig.floorCount));
@@ -354,6 +363,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setStructGaragePlazaLabel(structureConfig.garagePlazaLabel ?? 'Praça');
     setStructCabinetCount(String(structureConfig.cabinetCount));
     setStructSlotsPerCab(String(structureConfig.slotsPerCabinet));
+    const nextCabSlots: Record<string, string> = {};
+    if (structureConfig.cabinetSlots) {
+      Object.entries(structureConfig.cabinetSlots).forEach(([k, v]) => {
+        nextCabSlots[k] = String(v);
+      });
+    }
+    setStructCabinetSlots(nextCabSlots);
   }, [
     structureConfig.floorCount,
     structureConfig.includeGroundFloor,
@@ -363,6 +379,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     structureConfig.garagePlazaLabel,
     structureConfig.cabinetCount,
     structureConfig.slotsPerCabinet,
+    structureConfig.cabinetSlots,
   ]);
 
   const previewStructure = useMemo(
@@ -747,6 +764,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const handleSaveStructure = (e: React.FormEvent) => {
     e.preventDefault();
+    const defaultSlots = Math.max(1, Math.min(500, parseInt(structSlotsPerCab || '100', 10) || 100));
+    const cabCount = Math.max(1, Math.min(10, parseInt(structCabinetCount || '1', 10) || 1));
+    const cabIds = buildCabinetIds(cabCount);
+    const customCabSlots: Record<string, number> = {};
+    for (const id of cabIds) {
+      const raw = structCabinetSlots[id];
+      if (raw !== undefined && raw.trim() !== '') {
+        const parsed = parseInt(raw, 10);
+        if (!Number.isNaN(parsed) && parsed > 0) {
+          customCabSlots[id] = Math.max(1, Math.min(500, parsed));
+        }
+      }
+    }
+
     const res = keyVaultEngine.updateStructureConfig(
       {
         floorCount: parseInt(structFloorCount || '1', 10) || 1,
@@ -755,8 +786,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         garageFloorCount: parseInt(structGarageFloorCount || '1', 10) || 1,
         garageTopIsPlaza: structGarageTopPlaza,
         garagePlazaLabel: structGaragePlazaLabel,
-        cabinetCount: parseInt(structCabinetCount || '1', 10) || 1,
-        slotsPerCabinet: parseInt(structSlotsPerCab || '100', 10) || 100,
+        cabinetCount: cabCount,
+        slotsPerCabinet: defaultSlots,
+        cabinetSlots: Object.keys(customCabSlots).length > 0 ? customCabSlots : undefined,
       },
       adminLabel,
     );
@@ -3542,22 +3574,55 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-center font-mono text-base font-bold text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none tabular-nums"
                     />
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-500">
-                      Slots por Gabinete
-                    </label>
-                    <input
-                      type="number"
-                      min={10}
-                      max={150}
-                      required
-                      value={structSlotsPerCab}
-                      onChange={(e) => setStructSlotsPerCab(e.target.value)}
-                      className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-center font-mono text-base font-bold text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none tabular-nums"
-                    />
-                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    Defina a quantidade de slots de cada gabinete na seção abaixo.
+                  </p>
                 </div>
               </div>
+
+              {previewCabinetIds.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#0F172A]">
+                      Quantidade de Slots por Gabinete
+                    </p>
+                    <span className="text-[11px] text-slate-500">
+                      1 a 500 slots por gabinete
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                    {previewCabinetIds.map((cabId) => {
+                      const defaultVal = structSlotsPerCab || '100';
+                      const val = structCabinetSlots[cabId] ?? defaultVal;
+                      return (
+                        <div key={cabId} className="rounded-xl border border-slate-200 bg-white px-3.5 py-3">
+                          <label
+                            htmlFor={`cab-slots-${cabId}`}
+                            className="mb-1.5 block text-xs font-bold text-slate-600 whitespace-nowrap"
+                          >
+                            Gabinete {cabId}
+                          </label>
+                          <input
+                            id={`cab-slots-${cabId}`}
+                            type="number"
+                            min={1}
+                            max={500}
+                            required
+                            value={val}
+                            onChange={(e) =>
+                              setStructCabinetSlots((prev) => ({
+                                ...prev,
+                                [cabId]: e.target.value,
+                              }))
+                            }
+                            className="min-h-[40px] w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 text-center font-mono text-sm font-bold text-[#0F172A] focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none tabular-nums"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3">
                 <span className="font-mono text-xs text-slate-600 tabular-nums">
@@ -3572,7 +3637,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   {previewCabinetIds.length > 1
                     ? `–${previewCabinetIds[previewCabinetIds.length - 1]}`
                     : ''}{' '}
-                  ({previewCabinetIds.length * (parseInt(structSlotsPerCab || '100', 10) || 100)} slots)
+                  (
+                  {previewCabinetIds.reduce((sum, cabId) => {
+                    const custom = parseInt(structCabinetSlots[cabId] ?? '', 10);
+                    const def = parseInt(structSlotsPerCab || '100', 10) || 100;
+                    return sum + (!Number.isNaN(custom) && custom > 0 ? custom : def);
+                  }, 0)}{' '}
+                  slots)
                 </span>
 
                 <button

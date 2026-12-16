@@ -237,6 +237,7 @@ export interface BuildingStructureConfig {
   garagePlazaLabel: string;
   cabinetCount: number;
   slotsPerCabinet: number;
+  cabinetSlots?: Record<string, number>;
 }
 
 export type NotificationChannelId = 'smtp' | 'whatsapp' | 'webhook' | 'sms';
