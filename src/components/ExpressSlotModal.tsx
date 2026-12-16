@@ -517,12 +517,12 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
                 />
               </div>
 
-              {/* 1-Click Quick-Select Roster */}
-              <div className="space-y-1.5">
-                <span className="block text-[11px] font-bold text-[var(--text-secondary)]">
-                  Seleção Rápida — Técnicos e Operadores Cadastrados
+              {/* 1-Click Quick-Select Roster (Compact & Minimalist) */}
+              <div className="space-y-1">
+                <span className="block text-[10px] font-bold tracking-wide uppercase text-[var(--text-secondary)]">
+                  Seleção Rápida — Técnicos e Operadores ({quickList.length})
                 </span>
-                <div className="grid max-h-[210px] grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
+                <div className="grid max-h-[136px] grid-cols-2 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-3">
                   {quickList.map((tech) => {
                     const isSelected = selectedTechId === tech.id && !badgeScanInput.trim();
                     return (
@@ -534,25 +534,26 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
                           setBadgeScanInput('');
                           setErrorMsg(null);
                         }}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                        title={`${tech.fullName} · ${tech.registration} · ${tech.department}`}
+                        className={`flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'border-indigo-500 bg-indigo-50/90 dark:border-indigo-400 dark:bg-indigo-950/50'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-app)] hover:border-indigo-400/70'
+                            ? 'border-[var(--primary-color)] bg-[var(--brand-soft-tint)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-app)] hover:border-[var(--primary-color)]/60'
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-[var(--text-primary)]">
+                          <p className="truncate text-[11px] font-semibold leading-tight text-[var(--text-primary)]">
                             {tech.fullName}
                           </p>
-                          <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                            <span className="font-mono font-semibold text-indigo-700 dark:text-indigo-300 tabular-nums">
+                          <p className="truncate text-[10px] leading-tight text-[var(--text-secondary)]">
+                            <span className="font-mono font-semibold text-[var(--primary-color)] tabular-nums">
                               {tech.registration}
                             </span>{' '}
                             · {tech.department}
                           </p>
                         </div>
                         {isSelected && (
-                          <UserCheck className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                          <UserCheck className="h-3.5 w-3.5 shrink-0 text-[var(--primary-color)]" />
                         )}
                       </button>
                     );

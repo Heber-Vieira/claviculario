@@ -338,6 +338,13 @@ export interface LgpdSettings {
   lastRetentionCleanupAt?: string;
 }
 
+export interface ReservationFormConfig {
+  showTeams: boolean;
+  showPhone: boolean;
+  showDepartment: boolean;
+  showRegistration: boolean;
+}
+
 export interface KeyVaultState {
   keys: VaultKey[];
   reservations: KeyReservation[];
@@ -358,4 +365,5 @@ export interface KeyVaultState {
   notificationServers?: NotificationServersConfig;
   physicalTrainingAcks?: PhysicalOrgTrainingAck[];
   lgpdSettings?: LgpdSettings;
+  reservationFormConfig?: ReservationFormConfig;
 }

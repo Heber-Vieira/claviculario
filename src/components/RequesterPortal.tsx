@@ -31,6 +31,7 @@ import {
 } from '../services/fieldValidation';
 import { getFloorIdentity } from '../services/floorIdentity';
 import {
+  DEFAULT_RESERVATION_FORM_CONFIG,
   keyVaultEngine,
   matchesKeySearch,
   matchesTokensInText,
@@ -264,12 +265,14 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
     });
   };
 
+  const formConfig = state.reservationFormConfig ?? DEFAULT_RESERVATION_FORM_CONFIG;
+
   const isBookingFormReady = Boolean(
     requester.fullName.trim() &&
-      requester.email.trim() &&
-      requester.phone.trim() &&
-      requester.department.trim() &&
-      requester.registration.trim() &&
+      (!formConfig.showTeams || requester.email.trim()) &&
+      (!formConfig.showPhone || requester.phone.trim()) &&
+      (!formConfig.showDepartment || requester.department.trim()) &&
+      (!formConfig.showRegistration || requester.registration.trim()) &&
       selectedKeyId &&
       dateInput.trim() &&
       timeInput.trim() &&
@@ -280,7 +283,7 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
   const handleConfirmBooking = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const validation = validateRequesterInfo(requester);
+    const validation = validateRequesterInfo(requester, formConfig);
     if (!validation.valid) {
       setFieldErrors(validation.errors);
       setFormError(validation.firstError ?? 'Corrija os campos inválidos antes de confirmar.');
@@ -501,8 +504,8 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                   <h2 className="font-display text-xl font-bold text-[#0F172A]">Nova Reserva</h2>
                 </div>
 
-                {/* Row 1: Nome Completo + E-mail */}
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                {/* Row 1: Nome Completo + Teams */}
+                <div className={`grid gap-3.5 ${formConfig.showTeams ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
                   <div>
                     <label
                       htmlFor="req-fullname"
@@ -538,6 +541,7 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                     )}
                   </div>
 
+                  {formConfig.showTeams && (
                   <div>
                     <label
                       htmlFor="req-teams"
@@ -575,10 +579,19 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                       </p>
                     )}
                   </div>
+                  )}
                 </div>
 
                 {/* Row 2: Telefone + Área/Departamento */}
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                {(formConfig.showPhone || formConfig.showDepartment) && (
+                <div
+                  className={`grid gap-3.5 ${
+                    formConfig.showPhone && formConfig.showDepartment
+                      ? 'sm:grid-cols-2'
+                      : 'grid-cols-1'
+                  }`}
+                >
+                  {formConfig.showPhone && (
                   <div>
                     <label
                       htmlFor="req-phone"
@@ -616,7 +629,9 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                       </p>
                     )}
                   </div>
+                  )}
 
+                  {formConfig.showDepartment && (
                   <div>
                     <label
                       htmlFor="req-department"
@@ -654,9 +669,12 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                       </p>
                     )}
                   </div>
+                  )}
                 </div>
+                )}
 
                 {/* Row 3: Matrícula */}
+                {formConfig.showRegistration && (
                 <div>
                   <label
                     htmlFor="req-registration"
@@ -710,6 +728,7 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                       </div>
                     )}
                 </div>
+                )}
 
                 {/* Row 4: Chave/Local (Busca por nome ou qualquer informação da chave) */}
                 <div ref={keyComboboxRef} data-tour="requester-key-search" className="relative">

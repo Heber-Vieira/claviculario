@@ -315,6 +315,7 @@ export async function loadVaultStateFromSupabase(): Promise<{
             operatorCanAccessRequester: Boolean(settings.operator_can_access_requester),
             notificationServers: settings.notification_servers ?? undefined,
             lgpdSettings: settings.lgpd_settings ?? undefined,
+            reservationFormConfig: settings.reservation_form_config ?? undefined,
           }
         : {}),
     },
@@ -466,6 +467,7 @@ export async function saveVaultStateToSupabase(state: KeyVaultState): Promise<bo
         operator_can_access_requester: Boolean(state.operatorCanAccessRequester),
         notification_servers: state.notificationServers ?? null,
         lgpd_settings: state.lgpdSettings ?? null,
+        reservation_form_config: state.reservationFormConfig ?? null,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'id' },

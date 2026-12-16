@@ -1,4 +1,4 @@
-import type { RequesterInfo } from '../types/keyVault';
+import type { RequesterInfo, ReservationFormConfig } from '../types/keyVault';
 
 export type FieldValidationResult =
   | { valid: true }
@@ -341,27 +341,43 @@ export function validatePhone(value: string): FieldValidationResult {
   return { valid: true };
 }
 
-export function validateRequesterInfo(requester: RequesterInfo): {
+export function validateRequesterInfo(
+  requester: RequesterInfo,
+  formConfig?: Partial<ReservationFormConfig>,
+): {
   valid: boolean;
   errors: RequesterFieldErrors;
   firstError?: string;
 } {
+  const showRegistration = formConfig?.showRegistration ?? true;
+  const showDepartment = formConfig?.showDepartment ?? true;
+  const showTeams = formConfig?.showTeams ?? true;
+  const showPhone = formConfig?.showPhone ?? true;
+
   const errors: RequesterFieldErrors = {};
 
   const nameRes = validateFullName(requester.fullName);
   if (!nameRes.valid) errors.fullName = nameRes.message;
 
-  const regRes = validateRegistration(requester.registration);
-  if (!regRes.valid) errors.registration = regRes.message;
+  if (showRegistration) {
+    const regRes = validateRegistration(requester.registration);
+    if (!regRes.valid) errors.registration = regRes.message;
+  }
 
-  const deptRes = validateDepartment(requester.department);
-  if (!deptRes.valid) errors.department = deptRes.message;
+  if (showDepartment) {
+    const deptRes = validateDepartment(requester.department);
+    if (!deptRes.valid) errors.department = deptRes.message;
+  }
 
-  const teamsRes = validateTeamsContact(requester.email);
-  if (!teamsRes.valid) errors.email = teamsRes.message;
+  if (showTeams) {
+    const teamsRes = validateTeamsContact(requester.email);
+    if (!teamsRes.valid) errors.email = teamsRes.message;
+  }
 
-  const phoneRes = validatePhone(requester.phone);
-  if (!phoneRes.valid) errors.phone = phoneRes.message;
+  if (showPhone) {
+    const phoneRes = validatePhone(requester.phone);
+    if (!phoneRes.valid) errors.phone = phoneRes.message;
+  }
 
   const firstError =
     errors.fullName ?? errors.registration ?? errors.department ?? errors.email ?? errors.phone;

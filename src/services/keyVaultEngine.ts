@@ -20,6 +20,7 @@ import type {
   OperatorWorkSchedule,
   PhysicalOrgTrainingAck,
   RequesterInfo,
+  ReservationFormConfig,
   ReturnCourierInfo,
   SuggestedTimeSlot,
   ThemePalette,
@@ -56,6 +57,13 @@ import type { ImportableOperatorRow } from './excelOperators';
 
 export const RESERVATION_AUTO_EXPIRE_MINUTES = 60;
 export const PHYSICAL_ORG_TRAINING_VERSION = '2026.1';
+
+export const DEFAULT_RESERVATION_FORM_CONFIG: ReservationFormConfig = {
+  showTeams: true,
+  showPhone: true,
+  showDepartment: true,
+  showRegistration: true,
+};
 
 export const DEFAULT_NOTIFICATION_SERVERS_CONFIG: NotificationServersConfig = {
   smtp: {
@@ -668,6 +676,7 @@ function createInitialState(): KeyVaultState {
       retentionDays: DEFAULT_LGPD_RETENTION_DAYS,
       policyVersion: LGPD_POLICY_VERSION,
     },
+    reservationFormConfig: DEFAULT_RESERVATION_FORM_CONFIG,
   };
 }
 
@@ -1133,7 +1142,10 @@ class KeyVaultEngine {
       return { approved: false, reason: 'Chave não localizada no sistema.' };
     }
 
-    const requesterValidation = validateRequesterInfo(params.requester);
+    const requesterValidation = validateRequesterInfo(
+      params.requester,
+      this.state.reservationFormConfig,
+    );
     if (!requesterValidation.valid) {
       return {
         approved: false,
@@ -1228,7 +1240,7 @@ class KeyVaultEngine {
       registration: params.requester.registration.trim().toUpperCase(),
       department: params.requester.department.trim().replace(/\s+/g, ' '),
       email: params.requester.email.trim().toLowerCase(),
-      phone: formatBrazilianPhone(params.requester.phone),
+      phone: params.requester.phone.trim() ? formatBrazilianPhone(params.requester.phone) : '',
     };
 
     const pin = generateSecureSixDigitPin();
@@ -2436,6 +2448,50 @@ class KeyVaultEngine {
       ok: true,
       count,
       message: `${count} registro(s) do titular anonimizado(s) com sucesso (Art. 18 LGPD).`,
+    };
+  }
+
+  public updateReservationFormConfig(
+    config: ReservationFormConfig,
+    adminName: string,
+  ): { ok: boolean; message: string } {
+    const normalized: ReservationFormConfig = {
+      showTeams: Boolean(config.showTeams),
+      showPhone: Boolean(config.showPhone),
+      showDepartment: Boolean(config.showDepartment),
+      showRegistration: Boolean(config.showRegistration),
+    };
+
+    const hiddenLabels = [
+      !normalized.showTeams && 'Teams',
+      !normalized.showPhone && 'Telefone',
+      !normalized.showDepartment && 'Área/Departamento',
+      !normalized.showRegistration && 'Matrícula',
+    ].filter(Boolean);
+
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'BACKUP_SISTEMA',
+      keyCode: 'FORM-RESERVA',
+      slotFormatted: '—',
+      actorName: adminName,
+      requesterName: '—',
+      details:
+        hiddenLabels.length > 0
+          ? `Campos do formulário de reserva atualizados por ${adminName}. Ocultos: ${hiddenLabels.join(', ')}. (Nome sempre obrigatório.)`
+          : `Todos os campos do formulário de reserva habilitados por ${adminName}.`,
+    };
+
+    this.state = {
+      ...this.state,
+      reservationFormConfig: normalized,
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+    return {
+      ok: true,
+      message: 'Configuração de campos do formulário de reserva atualizada com sucesso.',
     };
   }
 

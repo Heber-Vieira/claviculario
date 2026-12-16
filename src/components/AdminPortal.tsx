@@ -62,6 +62,7 @@ import { LgpdPolicyModal } from './LgpdPolicyModal';
 import {
   buildBuildingFloors,
   buildCabinetIds,
+  DEFAULT_RESERVATION_FORM_CONFIG,
   DEFAULT_STRUCTURE_CONFIG,
   getCabinetBySlot,
   keyVaultEngine,
@@ -90,6 +91,7 @@ import type {
   OperatorShift,
   OperatorUser,
   OperatorWorkSchedule,
+  ReservationFormConfig,
   ThemePalette,
   VaultKey,
   WorkScheduleType,
@@ -3000,6 +3002,107 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 Salvar Tolerância
               </button>
             </form>
+          </div>
+
+          {/* Reservation Form Fields Configuration Card */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#0F172A]">
+                  Campos do Formulário de Reserva (Solicitante)
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Escolha quais campos opcionais de identificação serão exibidos na tela de Nova Reserva. O campo Nome Completo é sempre obrigatório.
+                </p>
+              </div>
+              <span className="rounded-md bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--brand-primary)]">
+                Nome sempre obrigatório
+              </span>
+            </div>
+
+            {(() => {
+              const formCfg = state.reservationFormConfig ?? DEFAULT_RESERVATION_FORM_CONFIG;
+              const toggleField = (field: keyof ReservationFormConfig) => {
+                const nextCfg: ReservationFormConfig = {
+                  ...formCfg,
+                  [field]: !formCfg[field],
+                };
+                const res = keyVaultEngine.updateReservationFormConfig(nextCfg, adminLabel);
+                if (res.ok) soundAlert.playSuccessChime();
+                setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+              };
+              const optionalFields: {
+                key: keyof ReservationFormConfig;
+                label: string;
+                desc: string;
+              }[] = [
+                {
+                  key: 'showTeams',
+                  label: 'Teams',
+                  desc: 'Contato corporativo (@usuario ou e-mail Teams)',
+                },
+                {
+                  key: 'showPhone',
+                  label: 'Telefone',
+                  desc: 'Celular/ramal para contato em caso de atraso',
+                },
+                {
+                  key: 'showDepartment',
+                  label: 'Área / Departamento',
+                  desc: 'Setor ou diretoria do solicitante',
+                },
+                {
+                  key: 'showRegistration',
+                  label: 'Matrícula',
+                  desc: 'Código funcional e consulta em Minhas Chaves',
+                },
+              ];
+
+              return (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {/* Mandatory Name Card (Locked) */}
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#0F172A]">Nome Completo</p>
+                      <p className="text-[11px] text-slate-500">Campo fixo obrigatório</p>
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white">
+                      Obrigatório
+                    </span>
+                  </div>
+
+                  {optionalFields.map((item) => {
+                    const enabled = formCfg[item.key];
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => toggleField(item.key)}
+                        className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                          enabled
+                            ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-soft-tint)]'
+                            : 'border-slate-200 bg-slate-50/70 opacity-80'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#0F172A]">{item.label}</p>
+                          <p className="truncate text-[11px] text-slate-500">{item.desc}</p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-bold ${
+                            enabled
+                              ? 'bg-[var(--brand-primary)] text-white'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {enabled ? 'Visível' : 'Oculto'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Mandatory QR Code Policy Card (Admin Privilege) */}
