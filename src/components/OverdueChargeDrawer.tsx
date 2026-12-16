@@ -7,8 +7,8 @@ import {
   Copy,
   History,
   KeyRound,
-  Mail,
   MapPin,
+  MessageSquare,
   Phone,
   User,
   X,
@@ -192,13 +192,30 @@ export const OverdueChargeDrawer: React.FC<OverdueChargeDrawerProps> = ({
                 {reservation.requester.phone}
               </a>
 
-              <a
-                href={`mailto:${reservation.requester.email}`}
-                className="inline-flex items-center gap-2 font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline truncate"
-              >
-                <Mail className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{reservation.requester.email}</span>
-              </a>
+              {reservation.requester.email && (
+                reservation.requester.email.includes('@') &&
+                !reservation.requester.email.startsWith('@') ? (
+                  <a
+                    href={`https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(
+                      reservation.requester.email,
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Abrir conversa no Microsoft Teams"
+                    className="inline-flex items-center gap-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline truncate"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                    <span className="font-semibold text-[11px] shrink-0">Teams:</span>
+                    <span className="font-mono truncate">{reservation.requester.email}</span>
+                  </a>
+                ) : (
+                  <div className="inline-flex items-center gap-2 text-[var(--text-secondary)] truncate">
+                    <MessageSquare className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                    <span className="font-semibold text-[11px] shrink-0">Teams:</span>
+                    <span className="font-mono truncate">{reservation.requester.email}</span>
+                  </div>
+                )
+              )}
 
               <div className="inline-flex items-center gap-2 text-[var(--text-secondary)]">
                 <MapPin className="h-3.5 w-3.5 shrink-0" />

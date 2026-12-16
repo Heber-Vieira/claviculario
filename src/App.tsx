@@ -14,12 +14,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { useSidebarState } from './hooks/useSidebarState';
 import { AdminPortal } from './components/AdminPortal';
 import { BrandLogo } from './components/BrandLogo';
+import { ConfirmActionModal } from './components/ConfirmActionModal';
 import {
   HelpCenterModal,
   type HelpProfileTab,
@@ -174,10 +176,12 @@ export default function App() {
     getStoredMinimalModeForRole(authenticatedUser?.role),
   );
   const [loginModalOpen, setLoginModalOpen] = useState<boolean>(false);
+  const [requesterPortalGuest, setRequesterPortalGuest] = useState<boolean>(false);
   const [wallQrModalOpen, setWallQrModalOpen] = useState<boolean>(false);
   const [shiftHandoverOpen, setShiftHandoverOpen] = useState<boolean>(false);
   const [handoverToast, setHandoverToast] = useState<string | null>(null);
   const [confirmDemoReset, setConfirmDemoReset] = useState<boolean>(false);
+  const [confirmDeleteAlertTest, setConfirmDeleteAlertTest] = useState<boolean>(false);
   const [helpCenterOpen, setHelpCenterOpen] = useState<boolean>(false);
   const [lgpdFooterModalOpen, setLgpdFooterModalOpen] = useState<boolean>(false);
   const [tourOpen, setTourOpen] = useState<boolean>(false);
@@ -469,6 +473,7 @@ export default function App() {
 
   const handleLoginSuccess = (user: OperatorUser) => {
     setAuthenticatedUserId(user.id);
+    setRequesterPortalGuest(false);
     if (user.role === 'Operador') {
       resetOperatorSessionMinimalMode();
       setOperatorMinimalMode(true);
@@ -505,6 +510,7 @@ export default function App() {
       // Ignore
     }
     setActivePortal('solicitante');
+    setRequesterPortalGuest(false);
     setSidebarOpen(false);
   };
 
@@ -621,9 +627,54 @@ export default function App() {
     );
   }
 
+  // Default Landing View: Full-page Login Screen when unauthenticated
+  if (!authenticatedUser && !requesterPortalGuest && !isExclusiveLink && !isPreviewExclusive) {
+    return (
+      <>
+        <StaffLoginModal
+          isOpen
+          mode="page"
+          operators={state.operators}
+          companyName={state.companyName}
+          companyLogo={state.companyLogo}
+          showCompanyName={state.showCompanyName}
+          onClose={() => {}}
+          onLoginSuccess={handleLoginSuccess}
+          onOpenRequesterPortal={() => {
+            setRequesterPortalGuest(true);
+            setActivePortal('solicitante');
+          }}
+          onOpenLgpdPolicy={() => setLgpdFooterModalOpen(true)}
+          onOpenHelpCenter={() => setHelpCenterOpen(true)}
+        />
+
+        <HelpCenterModal
+          isOpen={helpCenterOpen}
+          activePortal="solicitante"
+          isAdmin={false}
+          state={state}
+          currentUser={null}
+          onClose={() => setHelpCenterOpen(false)}
+          onStartTour={handleStartTour}
+        />
+
+        <LgpdPolicyModal
+          isOpen={lgpdFooterModalOpen}
+          onClose={() => setLgpdFooterModalOpen(false)}
+          companyName={state.companyName}
+          retentionDays={state.lgpdSettings?.retentionDays}
+        />
+      </>
+    );
+  }
+
   const staffLabel = authenticatedUser
     ? `${authenticatedUser.fullName} (${authenticatedUser.registration})`
     : 'Equipe';
+
+  const simulatedAlertCount = state.reservations.filter((r) =>
+    r.id.startsWith('res-sim-'),
+  ).length;
 
   const navItems: SidebarNavItem[] = [
     ...(!isOperatorRole || operatorShowDashboard
@@ -729,6 +780,8 @@ export default function App() {
           onOpenHelpCenter={() => setHelpCenterOpen(true)}
           onOpenShiftHandover={() => setShiftHandoverOpen(true)}
           onTestOverdueAlert={handleTestOverdueAlert}
+          simulatedAlertCount={simulatedAlertCount}
+          onClearOverdueTest={() => setConfirmDeleteAlertTest(true)}
           onOpenLogin={() => {
             setPendingPortal(null);
             setLoginModalOpen(true);
@@ -820,6 +873,18 @@ export default function App() {
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     Testar Alerta
                   </button>
+
+                  {simulatedAlertCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteAlertTest(true)}
+                      title="Excluir reserva(s) simulada(s) pelo teste de alerta"
+                      className="hidden sm:inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                      Excluir Teste ({simulatedAlertCount})
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -964,12 +1029,24 @@ export default function App() {
 
       <StaffLoginModal
         isOpen={loginModalOpen}
+        mode="modal"
         operators={state.operators}
+        companyName={state.companyName}
+        companyLogo={state.companyLogo}
+        showCompanyName={state.showCompanyName}
         onClose={() => {
           setLoginModalOpen(false);
           setPendingPortal(null);
         }}
         onLoginSuccess={handleLoginSuccess}
+        onOpenRequesterPortal={() => {
+          setLoginModalOpen(false);
+          setPendingPortal(null);
+          setRequesterPortalGuest(true);
+          setActivePortal('solicitante');
+        }}
+        onOpenLgpdPolicy={() => setLgpdFooterModalOpen(true)}
+        onOpenHelpCenter={() => setHelpCenterOpen(true)}
       />
 
       <WallQrCodeModal
@@ -1095,12 +1172,46 @@ export default function App() {
           </button>
         </div>
       )}
+      <ConfirmActionModal
+        isOpen={confirmDeleteAlertTest}
+        title="Excluir teste de alerta?"
+        description={`Deseja realmente excluir ${simulatedAlertCount} registro(s) de teste de alerta simulado(s)?`}
+        details={[
+          'As reservas simuladas (Marcos Vinícius Almeida) serão removidas imediatamente.',
+          'As chaves afetadas retornarão ao status Disponível e os logs da simulação serão limpos.',
+        ]}
+        confirmLabel="Sim, Excluir Teste"
+        cancelLabel="Cancelar"
+        onCancel={() => setConfirmDeleteAlertTest(false)}
+        onConfirm={() => {
+          keyVaultEngine.clearSimulatedOverdueAlerts(staffLabel);
+          setConfirmDeleteAlertTest(false);
+        }}
+      />
+
       <LgpdPolicyModal
         isOpen={lgpdFooterModalOpen}
         onClose={() => setLgpdFooterModalOpen(false)}
         companyName={state.companyName}
         retentionDays={state.lgpdSettings?.retentionDays}
       />
+      <ConfirmActionModal
+        isOpen={confirmDeleteAlertTest}
+        title="Excluir teste de alerta?"
+        description={`Deseja realmente excluir ${simulatedAlertCount} registro(s) de teste de alerta simulado(s)?`}
+        details={[
+          'As reservas simuladas (Marcos Vinícius Almeida) serão removidas imediatamente.',
+          'As chaves afetadas retornarão ao status Disponível e os logs da simulação serão limpos.',
+        ]}
+        confirmLabel="Sim, Excluir Teste"
+        cancelLabel="Cancelar"
+        onCancel={() => setConfirmDeleteAlertTest(false)}
+        onConfirm={() => {
+          keyVaultEngine.clearSimulatedOverdueAlerts(staffLabel);
+          setConfirmDeleteAlertTest(false);
+        }}
+      />
+
       <LgpdPolicyModal
         isOpen={lgpdFooterModalOpen}
         onClose={() => setLgpdFooterModalOpen(false)}

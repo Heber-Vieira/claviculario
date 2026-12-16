@@ -168,7 +168,7 @@ const TRACK_STEPS: Record<HelpProfileTab, HelpStep[]> = {
         'Registre devoluções em segundos, aceite entrega por terceiros, prorrogue prazos (+1h) e cobre atrasos sem sair da tela.',
       details: [
         'Na aba Devoluções, clique em "Devolver / Ler QR" (com opção de devolução por terceiro) ou em "+1h" para estender o prazo.',
-        'Em chaves atrasadas, clique em "Cobrar" para abrir o painel de contato e disparar mensagem por WhatsApp, E-mail ou SMS.',
+        'Em chaves atrasadas, clique em "Cobrar" para abrir o painel de contato com acesso direto ao Teams do solicitante e disparo por WhatsApp, E-mail ou SMS.',
       ],
       proTip:
         'No Modo Essencial, um botão vermelho "em atraso" aparece automaticamente no topo sempre que houver devoluções vencidas.',
@@ -182,6 +182,7 @@ const TRACK_STEPS: Record<HelpProfileTab, HelpStep[]> = {
         'Formalize a troca de plantão, imprima relatórios e opere com continuidade mesmo se a internet oscilar.',
       details: [
         'Na Visão Completa, use "Passagem de Turno" no cabeçalho superior para conferir chaves em circulação e confirmar o recebimento do turno.',
+        'Use "Testar Alerta" para simular um atraso crítico e "Excluir Teste" (com confirmação) para limpar os registros simulados e restaurar a chave.',
         'Clique em "Relatório" para imprimir/exportar PDF ou CSV e acompanhe o indicador Online / Modo Local (Offline) no topo.',
       ],
       proTip:
@@ -211,8 +212,8 @@ const TRACK_STEPS: Record<HelpProfileTab, HelpStep[]> = {
       description:
         'Preencha seus dados corporativos, escolha data, horário e duração prevista para receber o PIN na hora.',
       details: [
-        'A reserva é aprovada automaticamente quando não há choque de agenda.',
-        'Você recebe um PIN numérico de 6 dígitos e um QR Code para informar aos operadores pelo interfone.',
+        'Informe seu Teams corporativo, telefone, matrícula e aceite a Política de Privacidade (LGPD) antes de confirmar.',
+        'A reserva é aprovada automaticamente quando não há choque de agenda, gerando PIN de 6 dígitos e QR Code para apresentar na portaria.',
       ],
       proTip:
         'Guarde ou fotografe o QR Code de confirmação para agilizar a leitura direta no leitor da portaria.',
@@ -312,12 +313,27 @@ const TRACK_STEPS: Record<HelpProfileTab, HelpStep[]> = {
         'Importe chaves em lote via Excel sem duplicidade, exclua todo o inventário com confirmação e proteja os dados com snapshots JSON.',
       details: [
         'Nas abas Chaves e Backup, baixe o modelo Excel (.xlsx) — já com colunas opcionais para Reserva no Cofre, Local no Cofre e Chaves do Molho — importe planilhas ou use "Excluir Todas" com confirmação.',
-        'Acompanhe substituições na aba Perdas e filtre eventos por tipo (incluindo Auditoria Física e Chaves Reservas (Cofre)) na aba Auditoria.',
+        'Na aba Perdas, administradores podem editar dados do registro (responsável, motivo, nova Tag RFID e data) ou excluir o registro revertendo a chave substituta ao código original.',
+        'Acompanhe todos os eventos por tipo (incluindo Auditoria Física e Chaves Reservas (Cofre)) na aba Auditoria.',
       ],
       proTip:
         'Toda exclusão no sistema exige confirmação explícita em janela dedicada, evitando perdas acidentais.',
       illustration: 'adm-backup',
-      keywords: 'importar excel xlsx xls csv backup json auditoria fisica reserva cofre molho perdas historico excluir todas',
+      keywords: 'importar excel xlsx xls csv backup json auditoria fisica reserva cofre molho perdas historico excluir todas editar',
+    },
+    {
+      id: 'adm-6',
+      title: '6. Governança LGPD, Retenção e Direitos do Titular (DSAR)',
+      description:
+        'Gerencie conformidade com a Lei nº 13.709/2018 na aba LGPD, com prazo de retenção, anonimização em lote e atendimento ao titular.',
+      details: [
+        'Defina o prazo de retenção (em dias) e execute a anonimização em lote de reservas encerradas sem perder o histórico técnico das chaves.',
+        'Na busca DSAR (Art. 18), localize um titular por matrícula ou e-mail para exportar seus dados em JSON ou anonimizar seus registros sob demanda.',
+      ],
+      proTip:
+        'O sistema também mascara parcialmente matrícula e telefone em listagens operacionais comuns e exige ciência LGPD no agendamento.',
+      illustration: 'adm-whitelabel',
+      keywords: 'lgpd privacidade retencao anonimizacao dsar titular exportar json mascaramento consentimento',
     },
   ],
 };

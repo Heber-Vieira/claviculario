@@ -3768,8 +3768,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0">
                   <label htmlFor="op-reg" className="mb-1 block text-xs font-semibold text-slate-600">
                     Matrícula *
                   </label>
@@ -3800,51 +3800,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   )}
                 </div>
 
-                <div>
-                  <label htmlFor="op-pin" className="mb-1 block text-xs font-semibold text-slate-600">
-                    Senha de Acesso (Gerada automaticamente) *
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="op-pin"
-                      type="text"
-                      maxLength={32}
-                      required
-                      value={opForm.pin}
-                      onChange={(e) => {
-                        setOpForm({ ...opForm, pin: e.target.value.replace(/\s/g, '') });
-                        if (opFieldErrors.pin) {
-                          setOpFieldErrors((prev) => ({ ...prev, pin: undefined }));
-                        }
-                      }}
-                      onBlur={() => validateOpSingleField('pin', opForm.pin)}
-                      placeholder="Ex: Clv@4829"
-                      aria-invalid={Boolean(opFieldErrors.pin)}
-                      className={`min-h-[44px] flex-1 rounded-xl border bg-[#F8FAFC] px-3.5 font-mono text-sm text-[#0F172A] focus:bg-white focus:outline-none ${
-                        opFieldErrors.pin
-                          ? 'border-red-400 focus:border-[#DC2626]'
-                          : 'border-slate-200 focus:border-[var(--brand-primary)]'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpForm((prev) => ({ ...prev, pin: generateOperatorPassword() }));
-                        setOpFieldErrors((prev) => ({ ...prev, pin: undefined }));
-                      }}
-                      title="Gerar nova senha automaticamente"
-                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Gerar
-                    </button>
-                  </div>
-                  {opFieldErrors.pin && (
-                    <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{opFieldErrors.pin}</p>
-                  )}
-                </div>
-
-                <div>
+                <div className="min-w-0">
                   <label htmlFor="op-role" className="mb-1 block text-xs font-semibold text-slate-600">
                     Perfil de Acesso *
                   </label>
@@ -3854,12 +3810,56 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     onChange={(e) =>
                       setOpForm({ ...opForm, role: e.target.value as OperatorAccessRole })
                     }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-xs font-semibold focus:border-[var(--brand-primary)] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm font-semibold text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
                   >
                     <option value="Operador">Operador</option>
                     <option value="Administrador">Administrador</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="min-w-0">
+                <label htmlFor="op-pin" className="mb-1 block text-xs font-semibold text-slate-600">
+                  Senha de Acesso (Gerada automaticamente) *
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="op-pin"
+                    type="text"
+                    maxLength={32}
+                    required
+                    value={opForm.pin}
+                    onChange={(e) => {
+                      setOpForm({ ...opForm, pin: e.target.value.replace(/\s/g, '') });
+                      if (opFieldErrors.pin) {
+                        setOpFieldErrors((prev) => ({ ...prev, pin: undefined }));
+                      }
+                    }}
+                    onBlur={() => validateOpSingleField('pin', opForm.pin)}
+                    placeholder="Ex: Clv@4829"
+                    aria-invalid={Boolean(opFieldErrors.pin)}
+                    className={`min-h-[44px] min-w-0 flex-1 rounded-xl border bg-[#F8FAFC] px-3.5 font-mono text-sm text-[#0F172A] focus:bg-white focus:outline-none ${
+                      opFieldErrors.pin
+                        ? 'border-red-400 focus:border-[#DC2626]'
+                        : 'border-slate-200 focus:border-[var(--brand-primary)]'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpForm((prev) => ({ ...prev, pin: generateOperatorPassword() }));
+                      setOpFieldErrors((prev) => ({ ...prev, pin: undefined }));
+                    }}
+                    title="Gerar nova senha automaticamente"
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Gerar
+                  </button>
+                </div>
+                {opFieldErrors.pin && (
+                  <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{opFieldErrors.pin}</p>
+                )}
               </div>
 
               <div className="border-t border-slate-100 pt-3">

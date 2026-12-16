@@ -2574,6 +2574,72 @@ class KeyVaultEngine {
     return { reservation: newRes, key: { ...targetKey, status: 'Atrasada' } };
   }
 
+  public clearSimulatedOverdueAlerts(actorName: string): {
+    ok: boolean;
+    count: number;
+    message: string;
+  } {
+    const simReservations = this.state.reservations.filter((r) => r.id.startsWith('res-sim-'));
+    if (simReservations.length === 0) {
+      return {
+        ok: false,
+        count: 0,
+        message: 'Nenhum teste de alerta simulado encontrado para exclusão.',
+      };
+    }
+
+    const simKeyIds = new Set(simReservations.map((r) => r.keyId));
+    const remainingReservations = this.state.reservations.filter(
+      (r) => !r.id.startsWith('res-sim-'),
+    );
+
+    const updatedKeys = this.state.keys.map((k) => {
+      if (!simKeyIds.has(k.id)) return k;
+      const stillOverdue = remainingReservations.some(
+        (r) => r.keyId === k.id && r.status === 'Atrasada',
+      );
+      if (stillOverdue) return { ...k, status: 'Atrasada' as const };
+      const stillInUse = remainingReservations.some(
+        (r) => r.keyId === k.id && r.status === 'Em Uso',
+      );
+      if (stillInUse) return { ...k, status: 'Em Uso' as const };
+      const stillReserved = remainingReservations.some(
+        (r) => r.keyId === k.id && r.status === 'Aprovada',
+      );
+      if (stillReserved) return { ...k, status: 'Reservada' as const };
+      return { ...k, status: 'Disponível' as const };
+    });
+
+    const remainingAuditLogs = this.state.auditLogs.filter(
+      (a) => !a.id.startsWith('aud-sim-'),
+    );
+
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'CANCELAMENTO',
+      keyCode: 'TESTE-ALERTA',
+      slotFormatted: '—',
+      actorName,
+      requesterName: '—',
+      details: `${simReservations.length} teste(s) de alerta de atraso excluído(s) por ${actorName}.`,
+    };
+
+    this.state = {
+      ...this.state,
+      keys: updatedKeys,
+      reservations: remainingReservations,
+      auditLogs: [auditEntry, ...remainingAuditLogs],
+      highlightedSlotId: null,
+    };
+    this.notify();
+    return {
+      ok: true,
+      count: simReservations.length,
+      message: `${simReservations.length} teste(s) de alerta excluído(s) com sucesso.`,
+    };
+  }
+
   public addKey(
     params: {
       code: string;

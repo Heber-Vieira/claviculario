@@ -532,4 +532,83 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     keywords:
       'organizacao fisica claviculario gancho slot harmonia treinamento leitura comprovante ata protocolo operador',
   },
+  {
+    id: 'sys-login-portal',
+    title: 'Tela de Login Corporativa e Acesso ao Portal do Solicitante',
+    summary:
+      'Abertura inicial em tela de login com identidade da empresa, recuperação orientada, atalhos de LGPD/Ajuda e acesso direto ao Portal do Solicitante.',
+    portal: 'solicitante',
+    portalLabel: 'Todo o Sistema',
+    category: 'Sistema & Visual',
+    accessLevel: 'Todos',
+    locationPath: ['Tela Inicial (Login)', 'Formulário Corporativo', 'Botão "Portal do Solicitante"'],
+    whereHint:
+      'Exibida automaticamente ao abrir o sistema sem sessão ativa. Solicitantes podem clicar em "Portal do Solicitante" no rodapé do cartão.',
+    steps: [
+      'Informe matrícula ou e-mail corporativo e senha para acessar como Operador ou Administrador.',
+      'Use "Esqueci minha senha" para ver a instrução de redefinição junto ao Administrador.',
+      'Clique em "Portal do Solicitante" se precisar apenas agendar ou consultar chaves sem login de equipe.',
+    ],
+    keywords: 'login tela inicial corporativa solicitante senha esqueci lgpd ajuda',
+  },
+  {
+    id: 'op-alert-test-cleanup',
+    title: 'Teste de Alerta Crítico e Exclusão Confirmada',
+    summary:
+      'Simule um atraso crítico para validar alertas sonoros e visuais e exclua os dados do teste com confirmação dedicada.',
+    portal: 'operador',
+    portalLabel: 'Operador e Admin',
+    category: 'Retirada & Devolução',
+    accessLevel: 'Operador e Admin',
+    locationPath: ['Barra Superior / Menu Lateral', 'Botão "Testar Alerta"', 'Botão "Excluir Teste"'],
+    whereHint:
+      'Sempre que houver uma simulação ativa, o botão "Excluir Teste (N)" aparece ao lado de "Testar Alerta" para remover o teste com segurança.',
+    steps: [
+      'Clique em "Testar Alerta" para simular uma chave em atraso crítico e conferir o painel de cobrança (com link para Teams).',
+      'Após validar, clique em "Excluir Teste" ao lado do botão de teste.',
+      'Confirme a exclusão no modal para remover a reserva simulada e retornar a chave ao status Disponível.',
+    ],
+    targetSubTab: 'returns',
+    keywords: 'testar alerta simulacao excluir teste confirmacao atraso teams cobranca',
+  },
+  {
+    id: 'adm-loss-edit-delete',
+    title: 'Edição e Exclusão (com Reversão) de Chaves Perdidas',
+    summary:
+      'Administradores podem corrigir informações de registros de perda ou excluir o registro revertendo a chave substituta ao código original.',
+    portal: 'administrador',
+    portalLabel: 'Administrador',
+    category: 'Auditoria & Perdas',
+    accessLevel: 'Somente Admin',
+    locationPath: ['Administrador', 'Aba "Perdas"', 'Botões "Editar" e "Excluir"'],
+    whereHint:
+      'Na aba Perdas do Portal Admin, cada ocorrência possui botões Editar e Excluir com registro automático na trilha de auditoria.',
+    steps: [
+      'Acesse Administrador → Perdas e localize o registro desejado.',
+      'Clique em "Editar" para atualizar responsável, matrícula, telefone, nova Tag RFID, data/hora ou motivo.',
+      'Clique em "Excluir" e confirme para remover a ocorrência e reverter a chave substituta ao código e RFID originais.',
+    ],
+    targetSubTab: 'losses',
+    keywords: 'perdas chaves perdidas editar excluir reverter substituicao auditoria admin',
+  },
+  {
+    id: 'adm-lgpd-governance',
+    title: 'Governança LGPD, Retenção e Direitos do Titular (DSAR)',
+    summary:
+      'Configure prazo de retenção, execute anonimização em lote, atenda solicitações do titular (Art. 18) e exija aceite LGPD no agendamento.',
+    portal: 'administrador',
+    portalLabel: 'Administrador',
+    category: 'Auditoria & Perdas',
+    accessLevel: 'Somente Admin',
+    locationPath: ['Administrador', 'Aba "LGPD"', 'Retenção / DSAR'],
+    whereHint:
+      'Acesse Administrador → LGPD para gerenciar retenção, anonimização e exportação/anonimização de titulares. A Política completa também fica no rodapé.',
+    steps: [
+      'Defina o prazo de retenção em dias (mínimo 30) e salve a política.',
+      'Use "Anonimizar Reservas Expiradas Agora" para anonimizar dados pessoais de reservas antigas já encerradas.',
+      'Em Direitos do Titular (DSAR), busque por matrícula ou e-mail para exportar relatório JSON ou anonimizar sob demanda.',
+    ],
+    targetSubTab: 'lgpd',
+    keywords: 'lgpd privacidade retencao anonimizacao dsar titular exportar json mascaramento consentimento',
+  },
 ];
