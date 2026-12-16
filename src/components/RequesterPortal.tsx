@@ -264,6 +264,19 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
     });
   };
 
+  const isBookingFormReady = Boolean(
+    requester.fullName.trim() &&
+      requester.email.trim() &&
+      requester.phone.trim() &&
+      requester.department.trim() &&
+      requester.registration.trim() &&
+      selectedKeyId &&
+      dateInput.trim() &&
+      timeInput.trim() &&
+      durationMinutes > 0 &&
+      lgpdAccepted,
+  );
+
   const handleConfirmBooking = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -1073,7 +1086,13 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                 <div data-tour="requester-submit" className="space-y-2">
                   <button
                     type="submit"
-                    className="min-h-[48px] w-full rounded-xl bg-[var(--brand-primary)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-hover)] cursor-pointer"
+                    disabled={!isBookingFormReady}
+                    title={
+                      isBookingFormReady
+                        ? 'Confirmar Reserva'
+                        : 'Preencha todos os campos obrigatórios e aceite a Política de Privacidade (LGPD)'
+                    }
+                    className="min-h-[48px] w-full rounded-xl bg-[var(--brand-primary)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-hover)] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:hover:bg-slate-300 dark:disabled:bg-slate-700 dark:disabled:text-slate-400 cursor-pointer"
                   >
                     Confirmar Reserva
                   </button>
