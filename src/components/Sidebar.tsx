@@ -337,7 +337,7 @@ export function Sidebar({
           {authenticatedUser ? (
             isCompactVisual ? (
               <div
-                title={`${authenticatedUser.fullName} · ${authenticatedUser.role} (${authenticatedUser.registration})`}
+                title={`${authenticatedUser.fullName}${authenticatedUser.roleTitle?.trim() ? ` · ${authenticatedUser.roleTitle.trim()}` : ''} · ${authenticatedUser.role} (${authenticatedUser.registration})`}
                 style={{ backgroundColor: 'var(--primary-color)' }}
                 className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl text-xs font-bold text-white shadow-xs select-none"
               >
@@ -359,6 +359,14 @@ export function Sidebar({
                 <p className="truncate text-xs font-bold text-[var(--text-primary)]">
                   {authenticatedUser.fullName}
                 </p>
+                {authenticatedUser.roleTitle?.trim() && (
+                  <p
+                    title={authenticatedUser.roleTitle.trim()}
+                    className="truncate text-[11px] font-medium text-[var(--text-secondary)]"
+                  >
+                    {authenticatedUser.roleTitle.trim()}
+                  </p>
+                )}
                 <p
                   title={authenticatedUserSchedule?.summary ?? authenticatedUser.shift}
                   className="truncate text-[11px] text-[var(--text-secondary)]"

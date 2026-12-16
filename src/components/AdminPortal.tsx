@@ -465,6 +465,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       rowNumber: number;
       fullName: string;
       registration: string;
+      roleTitle: string;
       email: string;
       pin: string;
       reasons: string[];
@@ -1385,6 +1386,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             rowNumber: w.rowNumber,
             fullName: w.fullName,
             registration: w.registration,
+            roleTitle: w.roleTitle,
             email: w.email,
             pin: w.pin,
             reasons: w.reasons,
@@ -1417,6 +1419,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               ...row,
               fullName: edited.fullName,
               registration: edited.registration,
+              roleTitle: edited.roleTitle,
               email: edited.email,
               pin: edited.pin,
             };
@@ -5307,7 +5310,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid gap-2.5 sm:grid-cols-4">
+                  <div className="grid gap-2.5 sm:grid-cols-5">
                     <div>
                       <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
                         Nome Completo
@@ -5353,6 +5356,31 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           );
                         }}
                         className="min-h-[36px] w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                        Função
+                      </label>
+                      <input
+                        type="text"
+                        value={item.roleTitle}
+                        placeholder="Ex: Porteiro"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPendingOperatorImportReview((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  warningRows: prev.warningRows.map((w, i) =>
+                                    i === idx ? { ...w, roleTitle: val } : w,
+                                  ),
+                                }
+                              : null,
+                          );
+                        }}
+                        className="min-h-[36px] w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
                       />
                     </div>
 

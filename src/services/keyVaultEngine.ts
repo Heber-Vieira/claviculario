@@ -54,7 +54,7 @@ import {
 import { isGarageFloor, isPlazaFloor } from './floorIdentity';
 import { DEFAULT_THEME_PALETTE } from './themePalette';
 import type { ImportableKeyRow } from './excelKeys';
-import type { ImportableOperatorRow } from './excelOperators';
+import { formatProperCase, type ImportableOperatorRow } from './excelOperators';
 
 export const RESERVATION_AUTO_EXPIRE_MINUTES = 60;
 export const PHYSICAL_ORG_TRAINING_VERSION = '2026.1';
@@ -855,10 +855,14 @@ class KeyVaultEngine {
         ? data.state.reservations
         : this.state.reservations;
       const nextKeys = Array.isArray(data.state.keys) ? data.state.keys : this.state.keys;
+      const nextOperators = Array.isArray(data.state.operators)
+        ? data.state.operators
+        : this.state.operators;
 
       const changed =
         JSON.stringify(nextReservations) !== JSON.stringify(this.state.reservations) ||
-        JSON.stringify(nextKeys) !== JSON.stringify(this.state.keys);
+        JSON.stringify(nextKeys) !== JSON.stringify(this.state.keys) ||
+        JSON.stringify(nextOperators) !== JSON.stringify(this.state.operators);
 
       if (!changed) return;
 
@@ -3373,6 +3377,7 @@ class KeyVaultEngine {
       }
     }
 
+    const cleanFullName = formatProperCase(operator.fullName);
     const cleanRoleTitle = (operator.roleTitle ?? '').trim().replace(/\s+/g, ' ');
     if (cleanRoleTitle && cleanRoleTitle.length < 2) {
       return { ok: false, message: 'Informe uma função válida (mínimo 2 caracteres).' };
@@ -3386,7 +3391,7 @@ class KeyVaultEngine {
         o.id === operator.id
           ? {
               ...o,
-              fullName: operator.fullName.trim(),
+              fullName: cleanFullName,
               registration: operator.registration.trim().toUpperCase(),
               email: operator.email.trim(),
               shift: derivedShift,
@@ -3401,7 +3406,7 @@ class KeyVaultEngine {
     } else {
       const created: OperatorUser = {
         id: `op-${Date.now()}`,
-        fullName: operator.fullName.trim(),
+        fullName: cleanFullName,
         registration: operator.registration.trim().toUpperCase(),
         email: operator.email.trim(),
         shift: derivedShift,
@@ -3422,7 +3427,7 @@ class KeyVaultEngine {
       keyCode: 'SISTEMA',
       slotFormatted: '—',
       actorName: adminName,
-      requesterName: `${operator.fullName.trim()} (${operator.registration.trim().toUpperCase()})`,
+      requesterName: `${cleanFullName} (${operator.registration.trim().toUpperCase()})`,
       details: isEdit
         ? `Dados e escala do operador atualizados (${operator.role} · ${derivedShift}).`
         : `Novo operador cadastrado (${operator.role} · ${derivedShift}).`,
@@ -3447,6 +3452,7 @@ class KeyVaultEngine {
       rowNumber: number;
       fullName: string;
       registration: string;
+      roleTitle: string;
       email: string;
       pin: string;
       reasons: string[];
@@ -3459,6 +3465,7 @@ class KeyVaultEngine {
       rowNumber: number;
       fullName: string;
       registration: string;
+      roleTitle: string;
       email: string;
       pin: string;
       reasons: string[];
@@ -3476,6 +3483,7 @@ class KeyVaultEngine {
     rows.forEach((row) => {
       const fullName = (row.fullName ?? '').trim().replace(/\s+/g, ' ');
       const registration = (row.registration ?? '').trim().toUpperCase();
+      const roleTitle = (row.roleTitle ?? '').trim().replace(/\s+/g, ' ');
       const email = (row.email ?? '').trim();
       const pin = (row.pin ?? '').trim();
 
@@ -3508,6 +3516,7 @@ class KeyVaultEngine {
           rowNumber: row.rowNumber,
           fullName,
           registration,
+          roleTitle,
           email,
           pin,
           reasons,
@@ -3543,9 +3552,11 @@ class KeyVaultEngine {
     }
 
     const allowWarnings = Boolean(options?.allowValidationWarnings);
-    const existingRegs = new Set(
-      this.state.operators.map((o) => o.registration.trim().toUpperCase()),
+    const existingOperatorByReg = new Map(
+      this.state.operators.map((o) => [o.registration.trim().toUpperCase(), o]),
     );
+    const seenInBatch = new Set<string>();
+    const roleTitleUpdatesByReg = new Map<string, string>();
     const createdOperators: OperatorUser[] = [];
     const skippedDuplicates: string[] = [];
     const errors: string[] = [];
@@ -3586,10 +3597,11 @@ class KeyVaultEngine {
     };
 
     rows.forEach((row, idx) => {
-      const rawName = (row.fullName ?? '').trim().replace(/\s+/g, ' ');
+      const rawName = formatProperCase(row.fullName ?? '');
       const rawReg = (row.registration ?? '').trim().toUpperCase();
       const rawEmail = (row.email ?? '').trim();
       const rawPin = (row.pin ?? '').trim();
+      const rawRoleTitle = (row.roleTitle ?? '').trim().replace(/\s+/g, ' ');
 
       if (!rawName && !rawReg && !rawEmail && !rawPin) return;
 
@@ -3598,8 +3610,19 @@ class KeyVaultEngine {
       const resolvedEmail = rawEmail;
       const resolvedPin = rawPin || generateOperatorPassword();
 
-      if (existingRegs.has(resolvedReg)) {
+      if (seenInBatch.has(resolvedReg)) {
         skippedDuplicates.push(resolvedReg);
+        return;
+      }
+
+      const existingOp = existingOperatorByReg.get(resolvedReg);
+      if (existingOp) {
+        seenInBatch.add(resolvedReg);
+        if (rawRoleTitle && rawRoleTitle !== (existingOp.roleTitle ?? '').trim()) {
+          roleTitleUpdatesByReg.set(resolvedReg, rawRoleTitle);
+        } else {
+          skippedDuplicates.push(resolvedReg);
+        }
         return;
       }
 
@@ -3628,7 +3651,7 @@ class KeyVaultEngine {
         }
       }
 
-      existingRegs.add(resolvedReg);
+      seenInBatch.add(resolvedReg);
       const baseShift = normalizeShift(row.shiftRaw || '');
       const workSchedule = sanitizeWorkSchedule(buildDefaultScheduleFromLegacyShift(baseShift));
       const derivedShift = formatScheduleSummary(workSchedule, baseShift);
@@ -3641,14 +3664,16 @@ class KeyVaultEngine {
         shift: derivedShift,
         workSchedule,
         role: normalizeRole(row.roleRaw || ''),
-        roleTitle: (row.roleTitle ?? '').trim().replace(/\s+/g, ' ') || undefined,
+        roleTitle: rawRoleTitle || undefined,
         pin: resolvedPin,
         active: normalizeActive(row.activeRaw || ''),
         createdAt: nowIso,
       });
     });
 
-    if (createdOperators.length === 0) {
+    const updatedRoleCount = roleTitleUpdatesByReg.size;
+
+    if (createdOperators.length === 0 && updatedRoleCount === 0) {
       const msg =
         skippedDuplicates.length > 0 && errors.length === 0
           ? `Nenhum operador novo importado: ${skippedDuplicates.length} matrícula(s) já existiam.`
@@ -3662,11 +3687,22 @@ class KeyVaultEngine {
       };
     }
 
-    const sampleRegs = createdOperators
+    const updatedExistingOperators =
+      updatedRoleCount > 0
+        ? this.state.operators.map((op) => {
+            const nextRoleTitle = roleTitleUpdatesByReg.get(op.registration.trim().toUpperCase());
+            return nextRoleTitle ? { ...op, roleTitle: nextRoleTitle } : op;
+          })
+        : this.state.operators;
+
+    const sampleRegs = [
+      ...createdOperators.map((o) => o.registration),
+      ...Array.from(roleTitleUpdatesByReg.keys()),
+    ]
       .slice(0, 5)
-      .map((o) => o.registration)
       .join(', ');
 
+    const totalAffected = createdOperators.length + updatedRoleCount;
     const auditEntry: AuditLogEntry = {
       id: `aud-${Date.now()}`,
       timestamp: nowIso,
@@ -3674,18 +3710,24 @@ class KeyVaultEngine {
       keyCode: 'SISTEMA',
       slotFormatted: '—',
       actorName: adminName,
-      requesterName: `Importação ${sourceLabel} (${createdOperators.length})`,
-      details: `Cadastro em lote via ${sourceLabel}: ${createdOperators.length} operador(es) adicionado(s) (${sampleRegs}${createdOperators.length > 5 ? '...' : ''})${skippedDuplicates.length > 0 ? ` · ${skippedDuplicates.length} matrícula(s) duplicada(s) ignorada(s)` : ''}.`,
+      requesterName: `Importação ${sourceLabel} (${totalAffected})`,
+      details: `Cadastro em lote via ${sourceLabel}: ${createdOperators.length} operador(es) adicionado(s)${updatedRoleCount > 0 ? `, ${updatedRoleCount} função(ões) atualizada(s)` : ''} (${sampleRegs}${totalAffected > 5 ? '...' : ''})${skippedDuplicates.length > 0 ? ` · ${skippedDuplicates.length} matrícula(s) duplicada(s) ignorada(s)` : ''}.`,
     };
 
     this.state = {
       ...this.state,
-      operators: [...createdOperators, ...this.state.operators],
+      operators: [...createdOperators, ...updatedExistingOperators],
       auditLogs: [auditEntry, ...this.state.auditLogs],
     };
     this.notify();
 
-    const parts = [`${createdOperators.length} operador(es) cadastrado(s) via ${sourceLabel} com sucesso`];
+    const parts: string[] = [];
+    if (createdOperators.length > 0) {
+      parts.push(`${createdOperators.length} operador(es) cadastrado(s) via ${sourceLabel} com sucesso`);
+    }
+    if (updatedRoleCount > 0) {
+      parts.push(`${updatedRoleCount} operador(es) atualizado(s) com a função da planilha`);
+    }
     if (skippedDuplicates.length > 0) {
       parts.push(`${skippedDuplicates.length} matrícula(s) duplicada(s) ignorada(s)`);
     }

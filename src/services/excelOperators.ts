@@ -12,6 +12,21 @@ export interface ImportableOperatorRow {
   activeRaw: string;
 }
 
+const LOWERCASE_CONNECTORS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+
+export function formatProperCase(value: string): string {
+  const cleaned = value.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  return cleaned
+    .toLocaleLowerCase('pt-BR')
+    .split(' ')
+    .map((word, index) => {
+      if (index > 0 && LOWERCASE_CONNECTORS.has(word)) return word;
+      return word.charAt(0).toLocaleUpperCase('pt-BR') + word.slice(1);
+    })
+    .join(' ');
+}
+
 function normalizeHeader(text: string): string {
   return text
     .normalize('NFD')
@@ -133,7 +148,16 @@ export async function parseExcelOrCsvOperatorsFile(file: File): Promise<{
   const nameIdx = findCol(['nome completo', 'nome', 'operador', 'fullname', 'name']);
   const regIdx = findCol(['matricula', 'registro', 'id funcional', 'registration']);
   const emailIdx = findCol(['e-mail', 'email', 'teams', 'contato']);
-  const roleTitleIdx = findCol(['funcao', 'cargo', 'ocupacao', 'job']);
+  const roleTitleIdx = findCol([
+    'funcao',
+    'cargo',
+    'ocupacao',
+    'atividade',
+    'atuacao',
+    'posto',
+    'profissao',
+    'job',
+  ]);
   const roleIdx = findCol(['perfil', 'acesso', 'role']);
   const shiftIdx = findCol(['turno', 'escala', 'horario', 'shift']);
   const pinIdx = findCol(['senha', 'password', 'pin', 'codigo acesso']);
@@ -152,7 +176,7 @@ export async function parseExcelOrCsvOperatorsFile(file: File): Promise<{
   const parsedRows: ImportableOperatorRow[] = [];
   for (let i = 1; i < matrix.length; i += 1) {
     const raw = matrix[i];
-    const fullName = String(raw[nameIdx] ?? '').trim();
+    const fullName = formatProperCase(String(raw[nameIdx] ?? ''));
     const registration = String(raw[regIdx] ?? '').trim();
     const email = emailIdx >= 0 ? String(raw[emailIdx] ?? '').trim() : '';
     const roleTitle = roleTitleIdx >= 0 ? String(raw[roleTitleIdx] ?? '').trim() : '';
