@@ -167,6 +167,8 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
     }
 
     const res = keyVaultEngine.releaseKey(reservation.id, normalizedPin, operatorLabel, {
+      viaQuickBar: true,
+      quickBarMethod: 'PIN',
       justification: key.isCritical ? justification.trim() : undefined,
     });
     if (res.ok) {
@@ -535,25 +537,26 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
                   </button>
                 </div>
 
-                {requireQr ? (
-                  <button
-                    type="button"
-                    onClick={handleOpenQrRelease}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-xs font-bold text-white shadow-sm hover:bg-[var(--brand-hover)] cursor-pointer"
-                  >
-                    <QrCode className="h-4 w-4" />
-                    Ler QR Code e Liberar
-                  </button>
-                ) : (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={handleReleaseDirect}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-xs font-bold text-white shadow-sm hover:bg-[var(--brand-hover)] cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-xs font-bold text-white shadow-sm hover:bg-[var(--brand-hover)] cursor-pointer"
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    Liberar Chave Agora
+                    Liberar Chave (PIN)
                   </button>
-                )}
+                  {requireQr && (
+                    <button
+                      type="button"
+                      onClick={handleOpenQrRelease}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                    >
+                      <QrCode className="h-4 w-4" />
+                      Ler QR Code
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>

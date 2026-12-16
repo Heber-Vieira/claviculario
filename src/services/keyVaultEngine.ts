@@ -23,6 +23,7 @@ import type {
   ReservationFormConfig,
   ReturnCourierInfo,
   SuggestedTimeSlot,
+  TechnicianProfile,
   ThemePalette,
   VaultKey,
 } from '../types/keyVault';
@@ -64,6 +65,33 @@ export const DEFAULT_RESERVATION_FORM_CONFIG: ReservationFormConfig = {
   showDepartment: true,
   showRegistration: true,
 };
+
+export const DEFAULT_TECHNICIANS: TechnicianProfile[] = [
+  {
+    id: 'tech-elec',
+    fullName: 'Marcos Vinícius Lima',
+    registration: 'TEC-3104',
+    roleTitle: 'Manutenção Elétrica',
+    active: true,
+    createdAt: '2026-01-10T08:00:00.000Z',
+  },
+  {
+    id: 'tech-hvac',
+    fullName: 'Renato Oliveira Costa',
+    registration: 'TEC-3118',
+    roleTitle: 'Manutenção Predial / HVAC',
+    active: true,
+    createdAt: '2026-01-10T08:00:00.000Z',
+  },
+  {
+    id: 'tech-infra',
+    fullName: 'Juliana Ferreira Alves',
+    registration: 'TEC-3142',
+    roleTitle: 'TI & Infraestrutura',
+    active: true,
+    createdAt: '2026-01-10T08:00:00.000Z',
+  },
+];
 
 export const DEFAULT_NOTIFICATION_SERVERS_CONFIG: NotificationServersConfig = {
   smtp: {
@@ -677,6 +705,7 @@ function createInitialState(): KeyVaultState {
       policyVersion: LGPD_POLICY_VERSION,
     },
     reservationFormConfig: DEFAULT_RESERVATION_FORM_CONFIG,
+    technicians: DEFAULT_TECHNICIANS,
   };
 }
 
@@ -2537,6 +2566,149 @@ class KeyVaultEngine {
     return {
       ok: true,
       message: 'Configuração de campos do formulário de reserva atualizada com sucesso.',
+    };
+  }
+
+  public addTechnician(params: {
+    fullName: string;
+    registration: string;
+    roleTitle: string;
+    adminName: string;
+  }): { ok: boolean; message: string; technician?: TechnicianProfile } {
+    const nameCheck = validateFullName(params.fullName);
+    if (!nameCheck.valid) return { ok: false, message: nameCheck.message };
+    const regCheck = validateRegistration(params.registration);
+    if (!regCheck.valid) return { ok: false, message: regCheck.message };
+    const roleClean = params.roleTitle.trim().replace(/\s+/g, ' ');
+    if (roleClean.length < 2) {
+      return { ok: false, message: 'Informe o cargo do técnico (mínimo 2 caracteres).' };
+    }
+
+    const currentList = this.state.technicians ?? DEFAULT_TECHNICIANS;
+    const normReg = params.registration.trim().toUpperCase();
+    if (currentList.some((t) => t.registration.toUpperCase() === normReg)) {
+      return { ok: false, message: `Já existe um técnico cadastrado com a matrícula ${normReg}.` };
+    }
+
+    const tech: TechnicianProfile = {
+      id: `tech-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      fullName: params.fullName.trim().replace(/\s+/g, ' '),
+      registration: normReg,
+      roleTitle: roleClean,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: tech.createdAt,
+      action: 'GESTÃO_OPERADOR',
+      keyCode: tech.registration,
+      slotFormatted: '—',
+      actorName: params.adminName,
+      requesterName: `${tech.fullName} (${tech.registration})`,
+      details: `Técnico sem login cadastrado por ${params.adminName}: ${tech.fullName} · ${tech.registration} · Cargo: ${tech.roleTitle}.`,
+    };
+
+    this.state = {
+      ...this.state,
+      technicians: [tech, ...currentList],
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+    return {
+      ok: true,
+      message: `Técnico ${tech.fullName} (${tech.registration}) cadastrado com sucesso.`,
+      technician: tech,
+    };
+  }
+
+  public updateTechnician(params: {
+    id: string;
+    fullName: string;
+    registration: string;
+    roleTitle: string;
+    active: boolean;
+    adminName: string;
+  }): { ok: boolean; message: string } {
+    const currentList = this.state.technicians ?? DEFAULT_TECHNICIANS;
+    const existing = currentList.find((t) => t.id === params.id);
+    if (!existing) {
+      return { ok: false, message: 'Técnico não encontrado.' };
+    }
+
+    const nameCheck = validateFullName(params.fullName);
+    if (!nameCheck.valid) return { ok: false, message: nameCheck.message };
+    const regCheck = validateRegistration(params.registration);
+    if (!regCheck.valid) return { ok: false, message: regCheck.message };
+    const roleClean = params.roleTitle.trim().replace(/\s+/g, ' ');
+    if (roleClean.length < 2) {
+      return { ok: false, message: 'Informe o cargo do técnico (mínimo 2 caracteres).' };
+    }
+
+    const normReg = params.registration.trim().toUpperCase();
+    if (currentList.some((t) => t.id !== params.id && t.registration.toUpperCase() === normReg)) {
+      return { ok: false, message: `Já existe outro técnico com a matrícula ${normReg}.` };
+    }
+
+    const updated: TechnicianProfile = {
+      ...existing,
+      fullName: params.fullName.trim().replace(/\s+/g, ' '),
+      registration: normReg,
+      roleTitle: roleClean,
+      active: Boolean(params.active),
+    };
+
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'GESTÃO_OPERADOR',
+      keyCode: updated.registration,
+      slotFormatted: '—',
+      actorName: params.adminName,
+      requesterName: `${updated.fullName} (${updated.registration})`,
+      details: `Técnico atualizado por ${params.adminName}: ${updated.fullName} · ${updated.registration} · Cargo: ${updated.roleTitle} (${updated.active ? 'Ativo' : 'Inativo'}).`,
+    };
+
+    this.state = {
+      ...this.state,
+      technicians: currentList.map((t) => (t.id === params.id ? updated : t)),
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+    return {
+      ok: true,
+      message: `Cadastro do técnico ${updated.fullName} atualizado.`,
+    };
+  }
+
+  public deleteTechnician(id: string, adminName: string): { ok: boolean; message: string } {
+    const currentList = this.state.technicians ?? DEFAULT_TECHNICIANS;
+    const target = currentList.find((t) => t.id === id);
+    if (!target) {
+      return { ok: false, message: 'Técnico não encontrado.' };
+    }
+
+    const auditEntry: AuditLogEntry = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      action: 'GESTÃO_OPERADOR',
+      keyCode: target.registration,
+      slotFormatted: '—',
+      actorName: adminName,
+      requesterName: `${target.fullName} (${target.registration})`,
+      details: `Técnico ${target.fullName} (${target.registration} · ${target.roleTitle}) removido por ${adminName}.`,
+    };
+
+    this.state = {
+      ...this.state,
+      technicians: currentList.filter((t) => t.id !== id),
+      auditLogs: [auditEntry, ...this.state.auditLogs],
+    };
+    this.notify();
+    return {
+      ok: true,
+      message: `Técnico ${target.fullName} removido com sucesso.`,
     };
   }
 

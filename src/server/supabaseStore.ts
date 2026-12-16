@@ -316,6 +316,7 @@ export async function loadVaultStateFromSupabase(): Promise<{
             notificationServers: settings.notification_servers ?? undefined,
             lgpdSettings: settings.lgpd_settings ?? undefined,
             reservationFormConfig: settings.reservation_form_config ?? undefined,
+            technicians: settings.technicians ?? undefined,
           }
         : {}),
     },
@@ -468,6 +469,7 @@ export async function saveVaultStateToSupabase(state: KeyVaultState): Promise<bo
         notification_servers: state.notificationServers ?? null,
         lgpd_settings: state.lgpdSettings ?? null,
         reservation_form_config: state.reservationFormConfig ?? null,
+        technicians: state.technicians ?? null,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'id' },

@@ -143,14 +143,6 @@ export const KeyQrScannerModal: React.FC<KeyQrScannerModalProps> = ({
         return;
       }
 
-      if (requireQr && result.sourceType !== 'key-tag') {
-        setScanError(
-          'Leitura obrigatória do QR Code ativada: escaneie o QR Code anexado à chave (não é permitido confirmar apenas digitando o código ou usando o comprovante).',
-        );
-        setResolved(null);
-        return;
-      }
-
       if (expectedKey && result.key.id !== expectedKey.id) {
         setScanError(
           `QR Code divergente: o código lido pertence à chave ${result.key.code} (${result.key.name}), mas a operação exige a chave ${expectedKey.code} (${expectedKey.name}).`,
@@ -276,6 +268,8 @@ export const KeyQrScannerModal: React.FC<KeyQrScannerModalProps> = ({
     }
     const res = keyVaultEngine.releaseKey(resolved.reservation.id, releasePin, operatorLabel, {
       verifiedViaQr: resolved.sourceType === 'key-tag',
+      viaQuickBar: resolved.sourceType !== 'key-tag',
+      quickBarMethod: resolved.sourceType === 'reservation-ticket' ? 'QR-TICKET' : 'CODIGO',
       justification: releaseJustification.trim() || undefined,
     });
     if (res.ok) {
@@ -394,7 +388,7 @@ export const KeyQrScannerModal: React.FC<KeyQrScannerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-scanner-title"

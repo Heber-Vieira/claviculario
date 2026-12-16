@@ -150,6 +150,15 @@ export interface OperatorWorkSchedule {
   restrictAccessOutsideSchedule?: boolean;
 }
 
+export interface TechnicianProfile {
+  id: string;
+  fullName: string;
+  registration: string;
+  roleTitle: string;
+  active: boolean;
+  createdAt: string;
+}
+
 export interface OperatorUser {
   id: string;
   fullName: string;
@@ -366,4 +375,5 @@ export interface KeyVaultState {
   physicalTrainingAcks?: PhysicalOrgTrainingAck[];
   lgpdSettings?: LgpdSettings;
   reservationFormConfig?: ReservationFormConfig;
+  technicians?: TechnicianProfile[];
 }

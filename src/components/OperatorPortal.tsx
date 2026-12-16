@@ -543,17 +543,47 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
       return;
     }
 
-    if (!requireQr) {
-      if (key.isCritical) {
+    if (key.isCritical) {
+      setPendingCriticalRelease({
+        source: 'queue',
+        reservation: res,
+        key,
+        pin: enteredPin,
+      });
+      return;
+    }
+
+    const result = keyVaultEngine.releaseKey(res.id, enteredPin, operatorLabel, {
+      viaQuickBar: true,
+      quickBarMethod: 'PIN',
+    });
+    if (result.ok) {
+      soundAlert.playSuccessChime();
+      setValidatedPinIds((prev) => ({ ...prev, [res.id]: true }));
+      setFeedbackBanner({ type: 'success', text: result.message });
+    } else {
+      setFeedbackBanner({ type: 'error', text: result.message });
+    }
+  };
+
+  const handleReleaseQr = (res: KeyReservation, key?: VaultKey) => {
+    const enteredPin = (pinInputs[res.id] ?? '').replace(/\s+/g, '').trim();
+    const targetKey = key ?? state.keys.find((k) => k.id === res.keyId) ?? null;
+
+    if (enteredPin === res.pin && targetKey) {
+      if (targetKey.isCritical) {
         setPendingCriticalRelease({
           source: 'queue',
           reservation: res,
-          key,
+          key: targetKey,
           pin: enteredPin,
         });
         return;
       }
-      const result = keyVaultEngine.releaseKey(res.id, enteredPin, operatorLabel);
+      const result = keyVaultEngine.releaseKey(res.id, enteredPin, operatorLabel, {
+        viaQuickBar: true,
+        quickBarMethod: 'PIN',
+      });
       if (result.ok) {
         soundAlert.playSuccessChime();
         setFeedbackBanner({ type: 'success', text: result.message });
@@ -563,38 +593,8 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
       return;
     }
 
-    setValidatedPinIds((prev) => ({ ...prev, [res.id]: true }));
-    soundAlert.playSuccessChime();
-    setFeedbackBanner({
-      type: 'success',
-      text: `PIN de ${res.requester.fullName} validado! Prossiga clicando em "Ler QR" para liberar ${key.code}.`,
-    });
-  };
-
-  const handleReleaseQr = (res: KeyReservation, key?: VaultKey) => {
-    const enteredPin = pinInputs[res.id] ?? '';
-    const targetKey = key ?? state.keys.find((k) => k.id === res.keyId) ?? null;
     if (requireQr) {
       openQrScannerFor(targetKey, enteredPin);
-      return;
-    }
-
-    if (targetKey?.isCritical) {
-      if (enteredPin.replace(/\s+/g, '').trim() !== res.pin) {
-        setFeedbackBanner({
-          type: 'error',
-          text: enteredPin.trim()
-            ? `PIN inválido para a reserva de ${targetKey.code}.`
-            : `Digite o PIN de 6 dígitos de ${res.requester.fullName} antes de liberar a chave restrita ${targetKey.code}.`,
-        });
-        return;
-      }
-      setPendingCriticalRelease({
-        source: 'queue',
-        reservation: res,
-        key: targetKey,
-        pin: enteredPin,
-      });
       return;
     }
 
@@ -644,7 +644,11 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
       pendingCriticalRelease.reservation.id,
       pendingCriticalRelease.pin,
       operatorLabel,
-      { justification },
+      {
+        viaQuickBar: true,
+        quickBarMethod: 'PIN',
+        justification,
+      },
     );
     setPendingCriticalRelease(null);
     if (res.ok) {

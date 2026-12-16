@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 import { formatBrazilianPhone } from '../services/fieldValidation';
 import { getFloorIdentity } from '../services/floorIdentity';
-import { keyVaultEngine } from '../services/keyVaultEngine';
+import { DEFAULT_TECHNICIANS, keyVaultEngine } from '../services/keyVaultEngine';
 import { soundAlert } from '../services/soundAlert';
-import type { OperatorUser, VaultKey } from '../types/keyVault';
+import type { OperatorUser, TechnicianProfile, VaultKey } from '../types/keyVault';
 import { CriticalKeyBadge } from './CriticalKeyBadge';
 
 export interface QuickTechProfile {
@@ -62,9 +62,29 @@ export const INTERNAL_TECH_ROSTER: QuickTechProfile[] = [
   },
 ];
 
-export function buildTechnicianQuickList(operators: OperatorUser[]): QuickTechProfile[] {
+export function buildTechnicianQuickList(
+  operators: OperatorUser[],
+  technicians?: TechnicianProfile[],
+): QuickTechProfile[] {
   const seenRegs = new Set<string>();
   const combined: QuickTechProfile[] = [];
+
+  const techList = technicians ?? DEFAULT_TECHNICIANS;
+  for (const tech of techList) {
+    if (!tech.active) continue;
+    const reg = tech.registration.toUpperCase();
+    if (seenRegs.has(reg)) continue;
+    seenRegs.add(reg);
+    combined.push({
+      id: tech.id,
+      fullName: tech.fullName,
+      registration: reg,
+      department: tech.roleTitle,
+      roleLabel: tech.roleTitle,
+      email: `${reg.toLowerCase()}@claviculario.local`,
+      phone: '(31) 3100-1042',
+    });
+  }
 
   for (const op of operators) {
     if (!op.active) continue;
@@ -82,12 +102,6 @@ export function buildTechnicianQuickList(operators: OperatorUser[]): QuickTechPr
     });
   }
 
-  for (const tech of INTERNAL_TECH_ROSTER) {
-    if (seenRegs.has(tech.registration.toUpperCase())) continue;
-    seenRegs.add(tech.registration.toUpperCase());
-    combined.push(tech);
-  }
-
   return combined;
 }
 
@@ -95,6 +109,7 @@ interface ExpressSlotModalProps {
   isOpen: boolean;
   keyItem: VaultKey | null;
   operators: OperatorUser[];
+  technicians?: TechnicianProfile[];
   operatorLabel: string;
   onClose: () => void;
   onExpressSuccess: (message: string, key: VaultKey) => void;
@@ -114,6 +129,7 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
   isOpen,
   keyItem,
   operators,
+  technicians,
   operatorLabel,
   onClose,
   onExpressSuccess,
@@ -140,7 +156,10 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
 
   const badgeInputRef = useRef<HTMLInputElement | null>(null);
 
-  const quickList = useMemo(() => buildTechnicianQuickList(operators), [operators]);
+  const quickList = useMemo(
+    () => buildTechnicianQuickList(operators, technicians),
+    [operators, technicians],
+  );
 
   useEffect(() => {
     if (isOpen && keyItem) {

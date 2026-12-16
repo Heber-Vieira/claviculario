@@ -64,6 +64,7 @@ import {
   buildCabinetIds,
   DEFAULT_RESERVATION_FORM_CONFIG,
   DEFAULT_STRUCTURE_CONFIG,
+  DEFAULT_TECHNICIANS,
   getCabinetBySlot,
   keyVaultEngine,
   matchesKeySearch,
@@ -92,6 +93,7 @@ import type {
   OperatorUser,
   OperatorWorkSchedule,
   ReservationFormConfig,
+  TechnicianProfile,
   ThemePalette,
   VaultKey,
   WorkScheduleType,
@@ -261,7 +263,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   );
 
   // Operator CRUD & Work Schedules state
-  const [operatorsViewMode, setOperatorsViewMode] = useState<'team' | 'schedules'>('team');
+  const [operatorsViewMode, setOperatorsViewMode] = useState<'team' | 'schedules' | 'technicians'>('team');
+  const [techModalOpen, setTechModalOpen] = useState(false);
+  const [editingTechId, setEditingTechId] = useState<string | null>(null);
+  const [techFormError, setTechFormError] = useState<string | null>(null);
+  const [techForm, setTechForm] = useState<{
+    fullName: string;
+    registration: string;
+    roleTitle: string;
+    active: boolean;
+  }>({
+    fullName: '',
+    registration: '',
+    roleTitle: '',
+    active: true,
+  });
   const [scheduleTypeFilter, setScheduleTypeFilter] = useState<WorkScheduleType | 'todas'>('todas');
   const [scheduleWindowStart, setScheduleWindowStart] = useState<string>(() => getTodayLocalDateKey());
   const [scheduleModalOperator, setScheduleModalOperator] = useState<OperatorUser | null>(null);
@@ -439,6 +455,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     | { kind: 'delete-key'; key: VaultKey }
     | { kind: 'delete-all-keys' }
     | { kind: 'delete-operator'; operator: OperatorUser }
+    | { kind: 'delete-technician'; tech: TechnicianProfile }
     | { kind: 'delete-loss'; loss: LossReplacementRecord }
     | { kind: 'lgpd-anonymize-expired' }
     | { kind: 'lgpd-anonymize-subject'; query: string }
@@ -1554,10 +1571,32 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     label: 'Grade & Escalas de Trabalho',
                     icon: <CalendarClock className="h-3.5 w-3.5 shrink-0" />,
                   },
+                  {
+                    id: 'technicians',
+                    label: `Técnicos (${(state.technicians ?? DEFAULT_TECHNICIANS).length})`,
+                    icon: <KeyRound className="h-3.5 w-3.5 shrink-0" />,
+                  },
                 ]}
               />
             </div>
 
+            {operatorsViewMode === 'technicians' ? (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTechId(null);
+                    setTechFormError(null);
+                    setTechForm({ fullName: '', registration: '', roleTitle: '', active: true });
+                    setTechModalOpen(true);
+                  }}
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-[var(--brand-primary)] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-hover)] whitespace-nowrap cursor-pointer"
+                >
+                  <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                  Novo Técnico
+                </button>
+              </div>
+            ) : (
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {operatorsViewMode === 'schedules' && bulkSelectedOperatorIds.length > 0 && (
                 <button
@@ -1607,6 +1646,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 Novo Operador
               </button>
             </div>
+            )}
           </div>
 
           {operatorBatchReport && (
@@ -2006,6 +2046,87 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       </tr>
                     </tfoot>
                   )}
+                </table>
+              </div>
+            </div>
+          )}
+
+          {operatorsViewMode === 'technicians' && (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-xs text-slate-600">
+                Técnicos cadastrados aqui têm acesso à <strong>Retirada Rápida de Chaves</strong> no claviculário usando apenas <strong>Nome</strong>, <strong>Matrícula</strong> e <strong>Cargo</strong> — sem necessidade de login ou senha no sistema.
+              </div>
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-xs font-semibold text-slate-500">
+                      <th className="px-5 py-3.5">Nome Completo</th>
+                      <th className="px-5 py-3.5">Matrícula</th>
+                      <th className="px-5 py-3.5">Cargo</th>
+                      <th className="px-5 py-3.5">Status</th>
+                      <th className="px-5 py-3.5 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {(state.technicians ?? DEFAULT_TECHNICIANS).length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">
+                          Nenhum técnico cadastrado. Clique em &ldquo;Novo Técnico&rdquo; para adicionar.
+                        </td>
+                      </tr>
+                    ) : (
+                      (state.technicians ?? DEFAULT_TECHNICIANS).map((tech) => (
+                        <tr key={tech.id} className="hover:bg-slate-50/70">
+                          <td className="px-5 py-3.5 font-semibold text-[#0F172A]">{tech.fullName}</td>
+                          <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[var(--brand-primary)]">
+                            {tech.registration}
+                          </td>
+                          <td className="px-5 py-3.5 text-slate-600">{tech.roleTitle}</td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                tech.active
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {tech.active ? 'Ativo' : 'Inativo'}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingTechId(tech.id);
+                                  setTechFormError(null);
+                                  setTechForm({
+                                    fullName: tech.fullName,
+                                    registration: tech.registration,
+                                    roleTitle: tech.roleTitle,
+                                    active: tech.active,
+                                  });
+                                  setTechModalOpen(true);
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] cursor-pointer"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                Editar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPendingConfirm({ kind: 'delete-technician', tech })}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs font-semibold text-[#DC2626] hover:bg-red-100 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Excluir
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
                 </table>
               </div>
             </div>
@@ -4453,7 +4574,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               ? `Excluir chave ${pendingConfirm.key.code}?`
               : pendingConfirm?.kind === 'delete-operator'
                 ? `Excluir operador ${pendingConfirm.operator.fullName}?`
-                : pendingConfirm?.kind === 'delete-loss'
+                : pendingConfirm?.kind === 'delete-technician'
+                  ? `Excluir técnico ${pendingConfirm.tech.fullName}?`
+                  : pendingConfirm?.kind === 'delete-loss'
                   ? `Excluir perda ${pendingConfirm.loss.oldKeyCode} → ${pendingConfirm.loss.newKeyCode}?`
                   : pendingConfirm?.kind === 'lgpd-anonymize-expired'
                     ? 'Anonimizar reservas expiradas (LGPD)?'
@@ -4468,7 +4591,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               ? `Deseja realmente excluir a chave ${pendingConfirm.key.code} (${pendingConfirm.key.name} · ${pendingConfirm.key.cabinet} ${pendingConfirm.key.slotFormatted})?`
               : pendingConfirm?.kind === 'delete-operator'
                 ? `Deseja realmente remover ${pendingConfirm.operator.fullName} (Matrícula ${pendingConfirm.operator.registration}) da equipe?`
-                : pendingConfirm?.kind === 'delete-loss'
+                : pendingConfirm?.kind === 'delete-technician'
+                  ? `Deseja realmente remover o técnico ${pendingConfirm.tech.fullName} (${pendingConfirm.tech.registration} · ${pendingConfirm.tech.roleTitle})?`
+                  : pendingConfirm?.kind === 'delete-loss'
                   ? `Deseja realmente excluir o registro de perda do Slot ${pendingConfirm.loss.slotFormatted} (${pendingConfirm.loss.keyName})?`
                   : pendingConfirm?.kind === 'lgpd-anonymize-expired'
                     ? `Serão anonimizados os dados pessoais de todas as reservas encerradas há mais de ${state.lgpdSettings?.retentionDays ?? DEFAULT_LGPD_RETENTION_DAYS} dias.`
@@ -4531,6 +4656,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             executeDeleteAllKeys();
           } else if (pendingConfirm.kind === 'delete-operator') {
             executeDeleteOperator(pendingConfirm.operator);
+          } else if (pendingConfirm.kind === 'delete-technician') {
+            const res = keyVaultEngine.deleteTechnician(pendingConfirm.tech.id, adminLabel);
+            if (res.ok) soundAlert.playSuccessChime();
+            setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+            setPendingConfirm(null);
           } else if (pendingConfirm.kind === 'delete-loss') {
             executeDeleteLoss(pendingConfirm.loss.id);
           } else if (pendingConfirm.kind === 'lgpd-anonymize-expired') {
@@ -4558,6 +4688,149 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         companyName={state.companyName}
         retentionDays={state.lgpdSettings?.retentionDays}
       />
+
+      {techModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tech-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0F172A] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h3 id="tech-modal-title" className="font-display text-base font-bold">
+                  {editingTechId ? 'Editar Técnico' : 'Novo Técnico (Sem Login)'}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Apenas nome, matrícula e cargo para retirada rápida de chaves.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTechModalOpen(false)}
+                aria-label="Fechar modal de técnico"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const res = editingTechId
+                  ? keyVaultEngine.updateTechnician({
+                      id: editingTechId,
+                      fullName: techForm.fullName,
+                      registration: techForm.registration,
+                      roleTitle: techForm.roleTitle,
+                      active: techForm.active,
+                      adminName: adminLabel,
+                    })
+                  : keyVaultEngine.addTechnician({
+                      fullName: techForm.fullName,
+                      registration: techForm.registration,
+                      roleTitle: techForm.roleTitle,
+                      adminName: adminLabel,
+                    });
+                if (res.ok) {
+                  soundAlert.playSuccessChime();
+                  setFeedback({ type: 'success', text: res.message });
+                  setTechModalOpen(false);
+                  setTechFormError(null);
+                } else {
+                  setTechFormError(res.message);
+                }
+              }}
+              className="space-y-4 p-5"
+            >
+              {techFormError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#DC2626]">
+                  {techFormError}
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="tech-name" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Nome Completo *
+                </label>
+                <input
+                  id="tech-name"
+                  type="text"
+                  required
+                  value={techForm.fullName}
+                  onChange={(e) => setTechForm({ ...techForm, fullName: e.target.value })}
+                  placeholder="Ex: Marcos Vinícius Lima"
+                  className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="tech-reg" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Matrícula *
+                  </label>
+                  <input
+                    id="tech-reg"
+                    type="text"
+                    required
+                    value={techForm.registration}
+                    onChange={(e) =>
+                      setTechForm({ ...techForm, registration: e.target.value.toUpperCase() })
+                    }
+                    placeholder="Ex: TEC-3104"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 font-mono text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="tech-role-title" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Cargo *
+                  </label>
+                  <input
+                    id="tech-role-title"
+                    type="text"
+                    required
+                    value={techForm.roleTitle}
+                    onChange={(e) => setTechForm({ ...techForm, roleTitle: e.target.value })}
+                    placeholder="Ex: Manutenção Elétrica"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0F172A] focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {editingTechId && (
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={techForm.active}
+                    onChange={(e) => setTechForm({ ...techForm, active: e.target.checked })}
+                    className="h-4 w-4 accent-[var(--brand-primary)]"
+                  />
+                  Técnico ativo para retirada rápida
+                </label>
+              )}
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setTechModalOpen(false)}
+                  className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[42px] rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--brand-hover)] cursor-pointer"
+                >
+                  {editingTechId ? 'Salvar Alterações' : 'Cadastrar Técnico'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {editingLoss && (
         <div
