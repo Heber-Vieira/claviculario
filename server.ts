@@ -27,7 +27,14 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET =
+  process.env.SESSION_SECRET?.trim() ||
+  (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+    ? crypto
+        .createHmac('sha256', 'clavitech-session-fallback')
+        .update(process.env.SUPABASE_SERVICE_ROLE_KEY.trim())
+        .digest('hex')
+    : crypto.randomBytes(32).toString('hex'));
 
 interface StaffCredentialRecord {
   id: string;
@@ -665,23 +672,36 @@ async function sendViaSms(params: {
   }
 }
 
-async function startServer() {
-  if (isSupabaseConfigured()) {
-    try {
-      const boot = await loadVaultStateFromSupabase();
-      const loadedOps = boot.state?.operators;
-      if (Array.isArray(loadedOps) && loadedOps.length > 0) {
-        staffRegistry = loadedOps.map((o) =>
-          createStaffRecord(o.id, o.registration, o.fullName, o.role, o.pin, Boolean(o.active)),
-        );
+let cachedApp: express.Express | null = null;
+let bootstrapPromise: Promise<void> | null = null;
+
+async function ensureSupabaseBootstrapped() {
+  if (!bootstrapPromise) {
+    bootstrapPromise = (async () => {
+      if (isSupabaseConfigured()) {
+        try {
+          const boot = await loadVaultStateFromSupabase();
+          const loadedOps = boot.state?.operators;
+          if (Array.isArray(loadedOps) && loadedOps.length > 0) {
+            staffRegistry = loadedOps.map((o) =>
+              createStaffRecord(o.id, o.registration, o.fullName, o.role, o.pin, Boolean(o.active)),
+            );
+          }
+          console.log('Supabase persistence enabled (project connected).');
+        } catch (err) {
+          console.warn('Supabase preload warning:', err instanceof Error ? err.message : err);
+        }
+      } else {
+        console.warn('Supabase persistence not configured (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY).');
       }
-      console.log('Supabase persistence enabled (project connected).');
-    } catch (err) {
-      console.warn('Supabase preload warning:', err instanceof Error ? err.message : err);
-    }
-  } else {
-    console.warn('Supabase persistence not configured (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY).');
+    })();
   }
+  await bootstrapPromise;
+}
+
+export async function createServerApp(): Promise<express.Express> {
+  await ensureSupabaseBootstrapped();
+  if (cachedApp) return cachedApp;
 
   const app = express();
   app.set('trust proxy', 1);
@@ -1213,27 +1233,36 @@ async function startServer() {
     });
   });
 
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+  if (!process.env.VERCEL) {
+    if (process.env.NODE_ENV !== 'production') {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve(__dirname, 'dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`ClaviTech server running on http://localhost:${PORT}`);
-  });
+  cachedApp = app;
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start ClaviTech server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  createServerApp()
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`ClaviTech server running on http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start ClaviTech server:', err);
+      process.exit(1);
+    });
+}
