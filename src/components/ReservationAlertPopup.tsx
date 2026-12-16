@@ -28,6 +28,7 @@ import { KeyQrScannerModal } from './KeyQrScannerModal';
 interface ReservationAlertPopupProps {
   state: KeyVaultState;
   reservationIds: string[];
+  mode?: 'instant' | 'daily-login';
   operatorLabel: string;
   isAdminContext?: boolean;
   onDismissOne: (reservationId: string) => void;
@@ -35,9 +36,34 @@ interface ReservationAlertPopupProps {
   onLocateInCabinet?: (key: VaultKey) => void;
 }
 
+function formatRelativePickupBadge(pickupIso: string, nowMs: number): {
+  label: string;
+  isUrgent: boolean;
+} {
+  const diffMin = Math.round((new Date(pickupIso).getTime() - nowMs) / 60_000);
+  if (diffMin <= 0 && diffMin >= -15) {
+    return { label: 'Agora / No balcão', isUrgent: true };
+  }
+  if (diffMin < -15) {
+    return { label: `Há ${Math.abs(diffMin)} min`, isUrgent: true };
+  }
+  if (diffMin <= 30) {
+    return { label: `Em ${diffMin} min`, isUrgent: true };
+  }
+  if (diffMin < 60) {
+    return { label: `Em ${diffMin} min`, isUrgent: false };
+  }
+  const timeStr = new Date(pickupIso).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return { label: `Às ${timeStr}`, isUrgent: false };
+}
+
 export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
   state,
   reservationIds,
+  mode = 'instant',
   operatorLabel,
   isAdminContext = false,
   onDismissOne,
@@ -63,7 +89,11 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
         if (!key) return null;
         return { reservation, key };
       })
-      .filter((item): item is { reservation: KeyReservation; key: VaultKey } => item !== null);
+      .filter((item): item is { reservation: KeyReservation; key: VaultKey } => item !== null)
+      .sort(
+        (a, b) =>
+          new Date(a.reservation.pickupAt).getTime() - new Date(b.reservation.pickupAt).getTime(),
+      );
   }, [reservationIds, state.reservations, state.keys]);
 
   useEffect(() => {
@@ -198,11 +228,13 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase text-emerald-200">
-                    Nova Reserva Instantânea
+                    {mode === 'daily-login'
+                      ? `Reservas de Hoje (${pendingItems.length})`
+                      : 'Nova Reserva Instantânea'}
                   </span>
                   {pendingItems.length > 1 && (
                     <span className="font-mono text-[11px] font-bold text-white/80">
-                      {safeIndex + 1} de {pendingItems.length}
+                      {safeIndex + 1} de {pendingItems.length} · Próxima entrega primeiro
                     </span>
                   )}
                 </div>
@@ -250,6 +282,53 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
           </div>
 
           <div className="p-5 space-y-4">
+            {/* Interactive Chronological Queue Strip (Soonest -> Furthest) */}
+            {pendingItems.length > 1 && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {pendingItems.map((item, idx) => {
+                  const badge = formatRelativePickupBadge(item.reservation.pickupAt, nowMs);
+                  const isActive = idx === safeIndex;
+                  const firstName = item.reservation.requester.fullName.split(' ')[0];
+                  return (
+                    <button
+                      key={item.reservation.id}
+                      type="button"
+                      onClick={() => setActiveIndex(idx)}
+                      className={`shrink-0 rounded-xl border px-3 py-2 text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] shadow-xs'
+                          : 'border-slate-200 bg-[#F8FAFC] hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/60'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`font-mono text-[11px] font-bold ${
+                            isActive
+                              ? 'text-[var(--brand-primary)]'
+                              : 'text-[#0F172A] dark:text-white'
+                          }`}
+                        >
+                          {item.key.code}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                            badge.isUrgent
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                              : 'bg-slate-200/70 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-500 max-w-[120px]">
+                        {firstName}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Key & Location Card */}
             <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 dark:border-slate-700 dark:bg-slate-800/60 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">

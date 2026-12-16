@@ -185,6 +185,9 @@ export default function App() {
   const [confirmDemoReset, setConfirmDemoReset] = useState<boolean>(false);
   const [confirmDeleteAlertTest, setConfirmDeleteAlertTest] = useState<boolean>(false);
   const [reservationAlertQueue, setReservationAlertQueue] = useState<string[]>([]);
+  const [reservationAlertMode, setReservationAlertMode] = useState<'instant' | 'daily-login'>(
+    'instant',
+  );
   const knownApprovedReservationIdsRef = useRef<Set<string> | null>(null);
   const [helpCenterOpen, setHelpCenterOpen] = useState<boolean>(false);
   const [lgpdFooterModalOpen, setLgpdFooterModalOpen] = useState<boolean>(false);
@@ -261,6 +264,7 @@ export default function App() {
 
     if (newlyArrivedIds.length > 0) {
       soundAlert.playReservationAlert();
+      setReservationAlertMode('instant');
       setReservationAlertQueue((prev) => {
         const merged = [...prev];
         newlyArrivedIds.forEach((id) => {
@@ -531,15 +535,41 @@ export default function App() {
     setLoginModalOpen(false);
     const requestedTarget = pendingPortal;
     setPendingPortal(null);
-    if (user.role === 'Operador') {
-      const canEnterTarget =
-        requestedTarget === 'operador' ||
-        (requestedTarget === 'dashboard' && operatorShowDashboard) ||
-        (requestedTarget === 'solicitante' && operatorShowRequester);
-      setActivePortal(requestedTarget && canEnterTarget ? requestedTarget : 'operador');
-    } else {
-      setActivePortal(requestedTarget ?? 'dashboard');
+    setActivePortal(
+      user.role === 'Operador'
+        ? requestedTarget &&
+          (requestedTarget === 'operador' ||
+            (requestedTarget === 'dashboard' && operatorShowDashboard) ||
+            (requestedTarget === 'solicitante' && operatorShowRequester))
+          ? requestedTarget
+          : 'operador'
+        : (requestedTarget ?? 'dashboard'),
+    );
+
+    const now = new Date();
+    const todayApprovedSorted = state.reservations
+      .filter((r) => {
+        if (r.status !== 'Aprovada') return false;
+        const d = new Date(r.pickupAt);
+        return (
+          d.getFullYear() === now.getFullYear() &&
+          d.getMonth() === now.getMonth() &&
+          d.getDate() === now.getDate()
+        );
+      })
+      .sort((a, b) => new Date(a.pickupAt).getTime() - new Date(b.pickupAt).getTime())
+      .map((r) => r.id);
+
+    knownApprovedReservationIdsRef.current = new Set(
+      state.reservations.filter((r) => r.status === 'Aprovada').map((r) => r.id),
+    );
+
+    if (todayApprovedSorted.length > 0) {
+      setReservationAlertMode('daily-login');
+      setReservationAlertQueue(todayApprovedSorted);
+      soundAlert.playReservationAlert();
     }
+
     ensureServerSessionForUser(user);
   };
 
@@ -671,6 +701,7 @@ export default function App() {
           <ReservationAlertPopup
             state={state}
             reservationIds={reservationAlertQueue}
+            mode={reservationAlertMode}
             operatorLabel={`${authenticatedUser.fullName} (${authenticatedUser.registration})`}
             isAdminContext={authenticatedUser.role === 'Administrador'}
             onDismissOne={(id) =>
@@ -1283,6 +1314,7 @@ export default function App() {
         <ReservationAlertPopup
           state={state}
           reservationIds={reservationAlertQueue}
+          mode={reservationAlertMode}
           operatorLabel={staffLabel}
           isAdminContext={authenticatedUser.role === 'Administrador'}
           onDismissOne={(id) =>
