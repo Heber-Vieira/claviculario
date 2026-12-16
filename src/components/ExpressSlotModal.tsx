@@ -95,8 +95,10 @@ export function buildTechnicianQuickList(
       id: op.id,
       fullName: op.fullName,
       registration: reg,
-      department: op.role === 'Administrador' ? 'Gestão / Portaria' : 'Equipe Interna / Portaria',
-      roleLabel: op.role,
+      department:
+        op.roleTitle?.trim() ||
+        (op.role === 'Administrador' ? 'Gestão / Portaria' : 'Equipe Interna / Portaria'),
+      roleLabel: op.roleTitle?.trim() || op.role,
       email: op.email,
       phone: '(31) 3100-1042',
     });

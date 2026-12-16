@@ -167,6 +167,7 @@ export interface OperatorUser {
   shift: OperatorShift;
   workSchedule?: OperatorWorkSchedule;
   role: OperatorAccessRole;
+  roleTitle?: string;
   pin: string;
   active: boolean;
   createdAt: string;

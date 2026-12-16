@@ -5,6 +5,7 @@ export interface ImportableOperatorRow {
   fullName: string;
   registration: string;
   email: string;
+  roleTitle: string;
   roleRaw: string;
   shiftRaw: string;
   pin: string;
@@ -27,6 +28,7 @@ export function downloadOperatorsExcelTemplate(): void {
     [
       'Nome Completo',
       'Matrícula',
+      'Função',
       'E-mail (Opcional)',
       'Perfil',
       'Turno/Escala',
@@ -36,6 +38,7 @@ export function downloadOperatorsExcelTemplate(): void {
     [
       'Carlos Eduardo Mendes',
       'OP-201',
+      'Porteiro',
       'carlos.mendes@empresa.com.br',
       'Operador',
       'Comercial (08h-17h)',
@@ -45,6 +48,7 @@ export function downloadOperatorsExcelTemplate(): void {
     [
       'Fernanda Lima Souza',
       'OP-202',
+      'Controladora de Acesso',
       'fernanda.souza@empresa.com.br',
       'Operador',
       'Noturno (22h-06h)',
@@ -54,6 +58,7 @@ export function downloadOperatorsExcelTemplate(): void {
     [
       'Roberto Alves Junior',
       'ADM-203',
+      'Supervisor de Operações',
       'roberto.alves@empresa.com.br',
       'Administrador',
       'Comercial (08h-17h)',
@@ -67,6 +72,7 @@ export function downloadOperatorsExcelTemplate(): void {
   ws['!cols'] = [
     { wch: 28 },
     { wch: 14 },
+    { wch: 24 },
     { wch: 30 },
     { wch: 16 },
     { wch: 24 },
@@ -127,7 +133,8 @@ export async function parseExcelOrCsvOperatorsFile(file: File): Promise<{
   const nameIdx = findCol(['nome completo', 'nome', 'operador', 'fullname', 'name']);
   const regIdx = findCol(['matricula', 'registro', 'id funcional', 'registration']);
   const emailIdx = findCol(['e-mail', 'email', 'teams', 'contato']);
-  const roleIdx = findCol(['perfil', 'acesso', 'cargo', 'role']);
+  const roleTitleIdx = findCol(['funcao', 'cargo', 'ocupacao', 'job']);
+  const roleIdx = findCol(['perfil', 'acesso', 'role']);
   const shiftIdx = findCol(['turno', 'escala', 'horario', 'shift']);
   const pinIdx = findCol(['senha', 'password', 'pin', 'codigo acesso']);
   const activeIdx = findCol(['ativo', 'status', 'situacao', 'active']);
@@ -148,6 +155,7 @@ export async function parseExcelOrCsvOperatorsFile(file: File): Promise<{
     const fullName = String(raw[nameIdx] ?? '').trim();
     const registration = String(raw[regIdx] ?? '').trim();
     const email = emailIdx >= 0 ? String(raw[emailIdx] ?? '').trim() : '';
+    const roleTitle = roleTitleIdx >= 0 ? String(raw[roleTitleIdx] ?? '').trim() : '';
     const roleRaw = roleIdx >= 0 ? String(raw[roleIdx] ?? '').trim() : 'Operador';
     const shiftRaw = shiftIdx >= 0 ? String(raw[shiftIdx] ?? '').trim() : 'Comercial (08h-17h)';
     const pin = pinIdx >= 0 ? String(raw[pinIdx] ?? '').trim() : '';
@@ -160,6 +168,7 @@ export async function parseExcelOrCsvOperatorsFile(file: File): Promise<{
       fullName,
       registration,
       email,
+      roleTitle,
       roleRaw,
       shiftRaw,
       pin,

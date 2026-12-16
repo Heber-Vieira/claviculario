@@ -2581,7 +2581,7 @@ class KeyVaultEngine {
     if (!regCheck.valid) return { ok: false, message: regCheck.message };
     const roleClean = params.roleTitle.trim().replace(/\s+/g, ' ');
     if (roleClean.length < 2) {
-      return { ok: false, message: 'Informe o cargo do técnico (mínimo 2 caracteres).' };
+      return { ok: false, message: 'Informe a função do técnico (mínimo 2 caracteres).' };
     }
 
     const currentList = this.state.technicians ?? DEFAULT_TECHNICIANS;
@@ -2607,7 +2607,7 @@ class KeyVaultEngine {
       slotFormatted: '—',
       actorName: params.adminName,
       requesterName: `${tech.fullName} (${tech.registration})`,
-      details: `Técnico sem login cadastrado por ${params.adminName}: ${tech.fullName} · ${tech.registration} · Cargo: ${tech.roleTitle}.`,
+      details: `Técnico sem login cadastrado por ${params.adminName}: ${tech.fullName} · ${tech.registration} · Função: ${tech.roleTitle}.`,
     };
 
     this.state = {
@@ -2643,7 +2643,7 @@ class KeyVaultEngine {
     if (!regCheck.valid) return { ok: false, message: regCheck.message };
     const roleClean = params.roleTitle.trim().replace(/\s+/g, ' ');
     if (roleClean.length < 2) {
-      return { ok: false, message: 'Informe o cargo do técnico (mínimo 2 caracteres).' };
+      return { ok: false, message: 'Informe a função do técnico (mínimo 2 caracteres).' };
     }
 
     const normReg = params.registration.trim().toUpperCase();
@@ -2667,7 +2667,7 @@ class KeyVaultEngine {
       slotFormatted: '—',
       actorName: params.adminName,
       requesterName: `${updated.fullName} (${updated.registration})`,
-      details: `Técnico atualizado por ${params.adminName}: ${updated.fullName} · ${updated.registration} · Cargo: ${updated.roleTitle} (${updated.active ? 'Ativo' : 'Inativo'}).`,
+      details: `Técnico atualizado por ${params.adminName}: ${updated.fullName} · ${updated.registration} · Função: ${updated.roleTitle} (${updated.active ? 'Ativo' : 'Inativo'}).`,
     };
 
     this.state = {
@@ -3341,6 +3341,11 @@ class KeyVaultEngine {
       }
     }
 
+    const cleanRoleTitle = (operator.roleTitle ?? '').trim().replace(/\s+/g, ' ');
+    if (cleanRoleTitle && cleanRoleTitle.length < 2) {
+      return { ok: false, message: 'Informe uma função válida (mínimo 2 caracteres).' };
+    }
+
     const nowIso = new Date().toISOString();
     let updatedOperators: OperatorUser[];
 
@@ -3355,6 +3360,7 @@ class KeyVaultEngine {
               shift: derivedShift,
               workSchedule: sanitizedSchedule,
               role: operator.role,
+              roleTitle: cleanRoleTitle || undefined,
               pin: resolvedPassword,
               active: operator.active,
             }
@@ -3369,6 +3375,7 @@ class KeyVaultEngine {
         shift: derivedShift,
         workSchedule: sanitizedSchedule,
         role: operator.role,
+        roleTitle: cleanRoleTitle || undefined,
         pin: resolvedPassword,
         active: operator.active,
         createdAt: nowIso,
@@ -3602,6 +3609,7 @@ class KeyVaultEngine {
         shift: derivedShift,
         workSchedule,
         role: normalizeRole(row.roleRaw || ''),
+        roleTitle: (row.roleTitle ?? '').trim().replace(/\s+/g, ' ') || undefined,
         pin: resolvedPin,
         active: normalizeActive(row.activeRaw || ''),
         createdAt: nowIso,
