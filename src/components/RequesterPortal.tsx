@@ -67,12 +67,12 @@ const DEFAULT_REQUESTER: RequesterInfo = {
 
 const DURATION_OPTIONS = [
   { minutes: 30, label: '30 minutos' },
-  { minutes: 60, label: '1 hora' },
   { minutes: 120, label: '2 horas' },
   { minutes: 180, label: '3 horas' },
   { minutes: 240, label: '4 horas' },
   { minutes: 360, label: '6 horas' },
   { minutes: 480, label: '8 horas' },
+  { minutes: 540, label: '9 horas' },
 ];
 
 function getDefaultDateAndTime(): { date: string; time: string } {
@@ -126,7 +126,7 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
 
   const [dateInput, setDateInput] = useState<string>(() => getDefaultDateAndTime().date);
   const [timeInput, setTimeInput] = useState<string>(() => getDefaultDateAndTime().time);
-  const [durationMinutes, setDurationMinutes] = useState<number>(60);
+  const [durationMinutes, setDurationMinutes] = useState<number>(120);
   const [fieldErrors, setFieldErrors] = useState<RequesterFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [lgpdAccepted, setLgpdAccepted] = useState<boolean>(false);
@@ -357,7 +357,7 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
     setIsKeyDropdownOpen(false);
     setDateInput(defaults.date);
     setTimeInput(defaults.time);
-    setDurationMinutes(60);
+    setDurationMinutes(120);
     setFormError(null);
     setFieldErrors({});
   };
