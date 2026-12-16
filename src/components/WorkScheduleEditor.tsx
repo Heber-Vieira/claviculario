@@ -28,7 +28,7 @@ interface WorkScheduleEditorProps {
 const DEFAULT_DAILY_ENTRY: DailyScheduleOverride = {
   enabled: false,
   startTime: '08:00',
-  endTime: '17:00',
+  endTime: '17:24',
   breakStartTime: '12:00',
   breakEndTime: '13:00',
 };
@@ -102,9 +102,9 @@ export const WorkScheduleEditor: React.FC<WorkScheduleEditorProps> = ({
       next.workDaysCount = 1;
       next.offDaysCount = 1;
       next.anchorDate = value.anchorDate || todayKey;
-      if (value.startTime === '08:00' && value.endTime === '17:00') {
-        next.startTime = '06:00';
-        next.endTime = '18:00';
+      if (value.startTime === '08:00' && (value.endTime === '17:00' || value.endTime === '17:24')) {
+        next.startTime = '07:00';
+        next.endTime = '19:00';
       }
     } else if (nextType === '24x48') {
       next.workDaysCount = 1;
@@ -128,7 +128,7 @@ export const WorkScheduleEditor: React.FC<WorkScheduleEditorProps> = ({
         nextOverrides[wd.index] = existingOverrides[wd.index] ?? {
           enabled: baseDays.includes(wd.index),
           startTime: value.startTime || '08:00',
-          endTime: value.endTime === value.startTime ? '17:00' : value.endTime || '17:00',
+          endTime: value.endTime === value.startTime ? '17:24' : value.endTime || '17:24',
           breakStartTime: value.breakStartTime,
           breakEndTime: value.breakEndTime,
         };

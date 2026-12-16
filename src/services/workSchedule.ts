@@ -141,13 +141,13 @@ export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
 export const SCHEDULE_PRESET_TEMPLATES: SchedulePresetTemplate[] = [
   {
     id: '5x2-comercial',
-    label: '5x2 Comercial (08:00–17:00)',
+    label: '5x2 Comercial (08:00–17:24)',
     subtitle: 'Seg a Sex · 1h de intervalo',
     build: () => ({
       type: '5x2',
       presetLabel: '5x2 Comercial',
       startTime: '08:00',
-      endTime: '17:00',
+      endTime: '17:24',
       breakStartTime: '12:00',
       breakEndTime: '13:00',
       weeklyDays: [1, 2, 3, 4, 5],
@@ -158,13 +158,13 @@ export const SCHEDULE_PRESET_TEMPLATES: SchedulePresetTemplate[] = [
   },
   {
     id: '5x2-admin',
-    label: '5x2 Administrativo (09:00–18:00)',
+    label: '5x2 Administrativo (09:00–18:24)',
     subtitle: 'Seg a Sex · 1h de intervalo',
     build: () => ({
       type: '5x2',
       presetLabel: '5x2 Administrativo',
       startTime: '09:00',
-      endTime: '18:00',
+      endTime: '18:24',
       breakStartTime: '12:30',
       breakEndTime: '13:30',
       weeklyDays: [1, 2, 3, 4, 5],
@@ -226,13 +226,13 @@ export const SCHEDULE_PRESET_TEMPLATES: SchedulePresetTemplate[] = [
   },
   {
     id: '12x36-diurno',
-    label: '12x36 Diurno (06:00–18:00)',
+    label: '12x36 Diurno (07:00–19:00)',
     subtitle: '12h trabalho × 36h descanso',
     build: (anchorDate) => ({
       type: '12x36',
       presetLabel: '12x36 Diurno',
-      startTime: '06:00',
-      endTime: '18:00',
+      startTime: '07:00',
+      endTime: '19:00',
       breakStartTime: '12:00',
       breakEndTime: '13:00',
       workDaysCount: 1,
@@ -245,13 +245,13 @@ export const SCHEDULE_PRESET_TEMPLATES: SchedulePresetTemplate[] = [
   },
   {
     id: '12x36-noturno',
-    label: '12x36 Noturno (18:00–06:00)',
+    label: '12x36 Noturno (19:00–07:00)',
     subtitle: '12h trabalho × 36h descanso',
     build: (anchorDate) => ({
       type: '12x36',
       presetLabel: '12x36 Noturno',
-      startTime: '18:00',
-      endTime: '06:00',
+      startTime: '19:00',
+      endTime: '07:00',
       breakStartTime: '00:00',
       breakEndTime: '01:00',
       workDaysCount: 1,
@@ -407,14 +407,14 @@ export function buildDefaultScheduleFromLegacyShift(legacyShift?: string): Opera
       restrictAccessOutsideSchedule: false,
     };
   }
-  if (text.includes('noite') || text.includes('22h-06h') || text.includes('22:00')) {
+  if (text.includes('noite') || text.includes('noturno') || text.includes('19:00') || text.includes('22h-06h') || text.includes('22:00')) {
     return {
       type: '12x36',
-      presetLabel: 'Noturno',
-      startTime: '22:00',
-      endTime: '06:00',
-      breakStartTime: '02:00',
-      breakEndTime: '02:30',
+      presetLabel: '12x36 Noturno',
+      startTime: '19:00',
+      endTime: '07:00',
+      breakStartTime: '00:00',
+      breakEndTime: '01:00',
       workDaysCount: 1,
       offDaysCount: 1,
       anchorDate: todayKey,
@@ -425,11 +425,11 @@ export function buildDefaultScheduleFromLegacyShift(legacyShift?: string): Opera
   }
   return {
     type: '5x2',
-    presetLabel: 'Comercial / Manhã',
-    startTime: '06:00',
-    endTime: '14:00',
-    breakStartTime: '10:00',
-    breakEndTime: '10:30',
+    presetLabel: '5x2 Comercial',
+    startTime: '08:00',
+    endTime: '17:24',
+    breakStartTime: '12:00',
+    breakEndTime: '13:00',
     weeklyDays: [1, 2, 3, 4, 5],
     toleranceBeforeMinutes: 15,
     toleranceAfterMinutes: 15,
