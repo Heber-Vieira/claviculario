@@ -14,7 +14,6 @@ import {
   Phone,
   QrCode,
   Search,
-  Sparkles,
   User,
   X,
   XCircle,
@@ -61,14 +60,6 @@ const DEFAULT_REQUESTER: RequesterInfo = {
   department: '',
   email: '',
   phone: '',
-};
-
-const SAMPLE_REQUESTER: RequesterInfo = {
-  fullName: 'Ana Carolina Ribeiro',
-  registration: 'MAT-84512',
-  department: 'Operações Corporativas',
-  email: 'ana.ribeiro@empresa.com.br',
-  phone: '(31) 99815-4420',
 };
 
 const DURATION_OPTIONS = [
@@ -484,18 +475,6 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
               <form onSubmit={handleConfirmBooking} noValidate className="space-y-4">
                 <div className="flex items-center justify-between gap-2 pb-1">
                   <h2 className="font-display text-xl font-bold text-[#0F172A]">Nova Reserva</h2>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRequester(SAMPLE_REQUESTER);
-                      setFieldErrors({});
-                      setFormError(null);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--brand-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-primary)] hover:bg-[var(--brand-primary)] hover:text-white transition-colors cursor-pointer"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    Exemplo
-                  </button>
                 </div>
 
                 {/* Row 1: Nome Completo + E-mail */}
