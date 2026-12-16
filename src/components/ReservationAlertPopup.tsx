@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   BellRing,
   CheckCircle2,
@@ -110,6 +110,11 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
     setJustification('');
     setFeedback(null);
     setConfirmCancel(false);
+  }, [current?.reservation.id]);
+
+  useLayoutEffect(() => {
+    if (!current) return;
+    soundAlert.playReservationAlert();
   }, [current?.reservation.id]);
 
   if (!current && !qrModalOpen) return null;
