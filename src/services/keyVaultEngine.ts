@@ -699,6 +699,87 @@ class KeyVaultEngine {
     this.syncOverdueStatuses();
     if (typeof window !== 'undefined') {
       void this.bootstrapFromServer();
+      window.addEventListener('storage', (event) => {
+        if (event.key !== STORAGE_KEY || !event.newValue) return;
+        try {
+          const incoming = JSON.parse(event.newValue) as KeyVaultState;
+          if (!incoming || !Array.isArray(incoming.keys) || !Array.isArray(incoming.reservations)) {
+            return;
+          }
+          this.isHydratingRemote = true;
+          this.state = {
+            ...this.state,
+            ...incoming,
+          };
+          this.syncOverdueStatuses();
+          const snapshot = this.getState();
+          this.listeners.forEach((fn) => fn(snapshot));
+        } catch {
+          // Ignore malformed storage payload
+        } finally {
+          this.isHydratingRemote = false;
+        }
+      });
+
+      window.setInterval(() => {
+        void this.refreshFromServerIfIdle();
+      }, 4000);
+
+      window.addEventListener('focus', () => {
+        void this.refreshFromServerIfIdle();
+      });
+    }
+  }
+
+  private async refreshFromServerIfIdle(): Promise<void> {
+    if (!this.remoteSyncEnabled || this.remoteSyncTimer !== null || this.isHydratingRemote) {
+      return;
+    }
+    try {
+      const response = await fetch('/api/vault/state', { method: 'GET' });
+      if (!response.ok) return;
+      const data = (await response.json()) as {
+        ok?: boolean;
+        configured?: boolean;
+        hasData?: boolean;
+        state?: Partial<KeyVaultState> | null;
+      };
+      if (!data.ok || !data.configured || !data.hasData || !data.state) return;
+
+      const nextReservations = Array.isArray(data.state.reservations)
+        ? data.state.reservations
+        : this.state.reservations;
+      const nextKeys = Array.isArray(data.state.keys) ? data.state.keys : this.state.keys;
+
+      const changed =
+        JSON.stringify(nextReservations) !== JSON.stringify(this.state.reservations) ||
+        JSON.stringify(nextKeys) !== JSON.stringify(this.state.keys);
+
+      if (!changed) return;
+
+      this.isHydratingRemote = true;
+      this.state = {
+        ...this.state,
+        ...data.state,
+        keys: nextKeys,
+        reservations: nextReservations,
+        operators: Array.isArray(data.state.operators)
+          ? data.state.operators
+          : this.state.operators,
+        auditLogs: Array.isArray(data.state.auditLogs)
+          ? data.state.auditLogs
+          : this.state.auditLogs,
+        lossHistory: Array.isArray(data.state.lossHistory)
+          ? data.state.lossHistory
+          : this.state.lossHistory,
+      };
+      this.syncOverdueStatuses();
+      this.persist();
+      const snapshot = this.getState();
+      this.listeners.forEach((fn) => fn(snapshot));
+      this.isHydratingRemote = false;
+    } catch {
+      this.isHydratingRemote = false;
     }
   }
 

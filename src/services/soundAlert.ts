@@ -76,6 +76,27 @@ class SoundAlertService {
       });
     });
   }
+
+  public playReservationAlert(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const notes = [
+      { freq: 659.25, start: 0, duration: 0.09 },
+      { freq: 880, start: 0.1, duration: 0.09 },
+      { freq: 1046.5, start: 0.2, duration: 0.18 },
+    ];
+
+    notes.forEach((n) => {
+      this.playTone(ctx, {
+        type: 'triangle',
+        freq: n.freq,
+        startOffset: n.start,
+        duration: n.duration,
+        peakGain: 0.15,
+      });
+    });
+  }
 }
 
 export const soundAlert = new SoundAlertService();

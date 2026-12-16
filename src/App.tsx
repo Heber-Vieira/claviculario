@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -31,6 +31,7 @@ import { LgpdPolicyModal } from './components/LgpdPolicyModal';
 import { OperationalDashboard } from './components/OperationalDashboard';
 import { OperatorPortal } from './components/OperatorPortal';
 import { RequesterPortal } from './components/RequesterPortal';
+import { ReservationAlertPopup } from './components/ReservationAlertPopup';
 import { ShiftHandoverModal } from './components/ShiftHandoverModal';
 import { Sidebar, type SidebarNavItem } from './components/Sidebar';
 import {
@@ -46,6 +47,7 @@ import {
   keyVaultEngine,
   renderCollectionTemplate,
 } from './services/keyVaultEngine';
+import { soundAlert } from './services/soundAlert';
 import {
   clearStaffAuthToken,
   createStaffSession,
@@ -182,6 +184,8 @@ export default function App() {
   const [handoverToast, setHandoverToast] = useState<string | null>(null);
   const [confirmDemoReset, setConfirmDemoReset] = useState<boolean>(false);
   const [confirmDeleteAlertTest, setConfirmDeleteAlertTest] = useState<boolean>(false);
+  const [reservationAlertQueue, setReservationAlertQueue] = useState<string[]>([]);
+  const knownApprovedReservationIdsRef = useRef<Set<string> | null>(null);
   const [helpCenterOpen, setHelpCenterOpen] = useState<boolean>(false);
   const [lgpdFooterModalOpen, setLgpdFooterModalOpen] = useState<boolean>(false);
   const [tourOpen, setTourOpen] = useState<boolean>(false);
@@ -232,6 +236,45 @@ export default function App() {
   useEffect(() => {
     setOperatorMinimalMode(getStoredMinimalModeForRole(authenticatedUser?.role));
   }, [authenticatedUser?.id, authenticatedUser?.role]);
+
+  useEffect(() => {
+    if (!authenticatedUser) {
+      knownApprovedReservationIdsRef.current = null;
+      setReservationAlertQueue([]);
+      return;
+    }
+
+    const currentApprovedIds = state.reservations
+      .filter((r) => r.status === 'Aprovada')
+      .map((r) => r.id);
+
+    if (knownApprovedReservationIdsRef.current === null) {
+      knownApprovedReservationIdsRef.current = new Set(currentApprovedIds);
+      return;
+    }
+
+    const newlyArrivedIds = currentApprovedIds.filter(
+      (id) => !knownApprovedReservationIdsRef.current!.has(id),
+    );
+
+    knownApprovedReservationIdsRef.current = new Set(currentApprovedIds);
+
+    if (newlyArrivedIds.length > 0) {
+      soundAlert.playReservationAlert();
+      setReservationAlertQueue((prev) => {
+        const merged = [...prev];
+        newlyArrivedIds.forEach((id) => {
+          if (!merged.includes(id)) merged.push(id);
+        });
+        return merged.filter((id) => currentApprovedIds.includes(id));
+      });
+    } else {
+      setReservationAlertQueue((prev) => {
+        const filtered = prev.filter((id) => currentApprovedIds.includes(id));
+        return filtered.length === prev.length ? prev : filtered;
+      });
+    }
+  }, [authenticatedUser, state.reservations]);
 
   useEffect(() => {
     const handleShortcuts = (e: KeyboardEvent) => {
@@ -1218,6 +1261,24 @@ export default function App() {
         companyName={state.companyName}
         retentionDays={state.lgpdSettings?.retentionDays}
       />
+
+      {authenticatedUser && (
+        <ReservationAlertPopup
+          state={state}
+          reservationIds={reservationAlertQueue}
+          operatorLabel={staffLabel}
+          isAdminContext={authenticatedUser.role === 'Administrador'}
+          onDismissOne={(id) =>
+            setReservationAlertQueue((prev) => prev.filter((item) => item !== id))
+          }
+          onDismissAll={() => setReservationAlertQueue([])}
+          onLocateInCabinet={() => {
+            if (activePortal !== 'operador') {
+              setActivePortal('operador');
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { createStaffSession } from '../services/notificationClient';
+import { useSmartLogo } from '../services/smartLogo';
 import {
   evaluateOperatorScheduleAt,
   formatScheduleSummary,
@@ -57,6 +58,7 @@ export const StaffLoginModal: React.FC<StaffLoginModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showDemoAccess, setShowDemoAccess] = useState(false);
+  const smartLogo = useSmartLogo(companyLogo);
 
   React.useEffect(() => {
     if (!isOpen || lockoutUntil <= Date.now()) return;
@@ -242,12 +244,30 @@ export const StaffLoginModal: React.FC<StaffLoginModalProps> = ({
           <div className="relative space-y-6">
             {/* Brand Identity */}
             <div className="flex flex-wrap items-center gap-4">
-              {companyLogo ? (
-                <div className="flex h-16 sm:h-[72px] min-w-[72px] max-w-[220px] items-center justify-center rounded-2xl bg-white/95 px-3.5 py-2 shadow-md">
+              {smartLogo ? (
+                <div
+                  className={`flex h-16 sm:h-[72px] min-w-[72px] max-w-[230px] items-center justify-center rounded-2xl border px-3.5 py-2 backdrop-blur-md shadow-lg transition-all ${
+                    smartLogo.isDarkLogo
+                      ? 'border-white/25 bg-white/15'
+                      : 'border-white/20 bg-white/10'
+                  }`}
+                  style={
+                    smartLogo.isDarkLogo
+                      ? {
+                          backgroundImage:
+                            'radial-gradient(circle at center, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.08) 72%, transparent 100%)',
+                        }
+                      : undefined
+                  }
+                >
                   <img
-                    src={companyLogo}
+                    src={smartLogo.src}
                     alt={displayBrandName}
-                    className="max-h-full max-w-full object-contain"
+                    className={`max-h-full max-w-full object-contain ${
+                      smartLogo.isDarkLogo
+                        ? 'drop-shadow-[0_1px_8px_rgba(255,255,255,0.45)]'
+                        : 'drop-shadow-[0_2px_8px_rgba(15,23,42,0.28)]'
+                    }`}
                   />
                 </div>
               ) : (
