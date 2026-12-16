@@ -222,6 +222,16 @@ export default function App() {
   });
 
   useEffect(() => {
+    const unlockAudio = () => soundAlert.unlock();
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = keyVaultEngine.subscribe((nextState) => {
       setState(nextState);
     });

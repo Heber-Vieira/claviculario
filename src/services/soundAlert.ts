@@ -10,14 +10,45 @@ class SoundAlertService {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
     return this.ctx;
   }
 
   public unlock(): void {
-    this.ensureContext();
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+  }
+
+  private playNotes(
+    notes: {
+      type: OscillatorType;
+      freq: number;
+      start: number;
+      duration: number;
+      peakGain: number;
+    }[],
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const schedule = () => {
+      notes.forEach((n) => {
+        this.playTone(ctx, {
+          type: n.type,
+          freq: n.freq,
+          startOffset: n.start,
+          duration: n.duration,
+          peakGain: n.peakGain,
+        });
+      });
+    };
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(schedule).catch(() => {});
+    } else {
+      schedule();
+    }
   }
 
   private playTone(
@@ -58,44 +89,18 @@ class SoundAlertService {
   }
 
   public playSuccessChime(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
-    const notes = [
-      { freq: 587.33, start: 0, duration: 0.1 },
-      { freq: 880, start: 0.11, duration: 0.16 },
-    ];
-
-    notes.forEach((n) => {
-      this.playTone(ctx, {
-        type: 'sine',
-        freq: n.freq,
-        startOffset: n.start,
-        duration: n.duration,
-        peakGain: 0.14,
-      });
-    });
+    this.playNotes([
+      { type: 'sine', freq: 587.33, start: 0, duration: 0.1, peakGain: 0.14 },
+      { type: 'sine', freq: 880, start: 0.11, duration: 0.16, peakGain: 0.14 },
+    ]);
   }
 
   public playReservationAlert(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
-    const notes = [
-      { freq: 659.25, start: 0, duration: 0.09 },
-      { freq: 880, start: 0.1, duration: 0.09 },
-      { freq: 1046.5, start: 0.2, duration: 0.18 },
-    ];
-
-    notes.forEach((n) => {
-      this.playTone(ctx, {
-        type: 'triangle',
-        freq: n.freq,
-        startOffset: n.start,
-        duration: n.duration,
-        peakGain: 0.15,
-      });
-    });
+    this.playNotes([
+      { type: 'triangle', freq: 659.25, start: 0, duration: 0.09, peakGain: 0.15 },
+      { type: 'triangle', freq: 880, start: 0.1, duration: 0.09, peakGain: 0.15 },
+      { type: 'triangle', freq: 1046.5, start: 0.2, duration: 0.18, peakGain: 0.15 },
+    ]);
   }
 }
 
