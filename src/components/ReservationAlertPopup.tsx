@@ -144,17 +144,10 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
   const secs = remainingSec % 60;
 
   const handleReleaseDirect = () => {
-    if (normalizedPin.length !== 6) {
+    if (normalizedPin && normalizedPin !== reservation.pin) {
       setFeedback({
         type: 'error',
-        text: 'Informe o PIN de 6 dígitos do solicitante antes de liberar.',
-      });
-      return;
-    }
-    if (normalizedPin !== reservation.pin) {
-      setFeedback({
-        type: 'error',
-        text: 'PIN inválido. Confira o código de 6 dígitos com o solicitante.',
+        text: 'PIN inválido. Confira o código de 6 dígitos com o solicitante ou deixe em branco para liberar por crachá.',
       });
       return;
     }
@@ -166,9 +159,11 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
       return;
     }
 
+    const usingPin = normalizedPin.length === 6;
     const res = keyVaultEngine.releaseKey(reservation.id, normalizedPin, operatorLabel, {
-      viaQuickBar: true,
-      quickBarMethod: 'PIN',
+      badgeVerified: !usingPin,
+      viaQuickBar: usingPin,
+      quickBarMethod: usingPin ? 'PIN' : 'Crachá',
       justification: key.isCritical ? justification.trim() : undefined,
     });
     if (res.ok) {
@@ -430,7 +425,7 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
                     htmlFor="popup-release-pin"
                     className="text-xs font-bold text-slate-700 dark:text-slate-300"
                   >
-                    PIN de 6 dígitos do Solicitante
+                    PIN de 6 dígitos <span className="font-normal text-slate-400">(opcional — liberação direta por crachá)</span>
                   </label>
                   {isPinMatched && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600">
@@ -544,7 +539,7 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-xs font-bold text-white shadow-sm hover:bg-[var(--brand-hover)] cursor-pointer"
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    Liberar Chave (PIN)
+                    {isPinMatched ? 'Liberar Chave (PIN)' : 'Liberar (Crachá Conferido)'}
                   </button>
                   {requireQr && (
                     <button

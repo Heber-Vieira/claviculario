@@ -1451,6 +1451,7 @@ class KeyVaultEngine {
       viaQuickBar?: boolean;
       quickBarMethod?: string;
       justification?: string;
+      badgeVerified?: boolean;
     },
   ): {
     ok: boolean;
@@ -1460,7 +1461,7 @@ class KeyVaultEngine {
     requiresJustification?: boolean;
   } {
     const requireQr = this.state.requireQrCodeForMovement ?? true;
-    if (requireQr && !options?.verifiedViaQr && !options?.viaQuickBar) {
+    if (requireQr && !options?.verifiedViaQr && !options?.viaQuickBar && !options?.badgeVerified) {
       return {
         ok: false,
         message:
@@ -1473,15 +1474,17 @@ class KeyVaultEngine {
       return { ok: false, message: 'Reserva não está mais disponível para liberação.' };
     }
 
-    const normalizedInput = pinInput.replace(/\s+/g, '').trim();
-    if (!normalizedInput) {
-      return {
-        ok: false,
-        message: 'Informe o PIN de 6 dígitos do solicitante para confirmar a retirada.',
-      };
-    }
-    if (normalizedInput !== res.pin) {
-      return { ok: false, message: 'PIN inválido. Verifique o código de 6 dígitos do solicitante.' };
+    if (!options?.badgeVerified) {
+      const normalizedInput = pinInput.replace(/\s+/g, '').trim();
+      if (!normalizedInput) {
+        return {
+          ok: false,
+          message: 'Informe o PIN de 6 dígitos do solicitante para confirmar a retirada.',
+        };
+      }
+      if (normalizedInput !== res.pin) {
+        return { ok: false, message: 'PIN inválido. Verifique o código de 6 dígitos do solicitante.' };
+      }
     }
 
     const key = this.state.keys.find((k) => k.id === res.keyId);
@@ -1541,12 +1544,14 @@ class KeyVaultEngine {
       actorName: operatorName,
       requesterName: `${res.requester.fullName} (${res.requester.registration})`,
       details: `Chave liberada${
-        options?.viaQuickBar
-          ? ` via Leitura Rápida (${options.quickBarMethod ?? 'Código'})`
-          : options?.verifiedViaQr
-            ? ' via leitura de QR Code'
-            : ''
-      } (PIN ${res.pin}).${
+        options?.badgeVerified
+          ? ' via conferência de crachá'
+          : options?.viaQuickBar
+            ? ` via Leitura Rápida (${options.quickBarMethod ?? 'Código'})`
+            : options?.verifiedViaQr
+              ? ' via leitura de QR Code'
+              : ''
+      }${options?.badgeVerified ? '' : ` (PIN ${res.pin})`}.${
         cleanJustification ? ` Acesso Restrito · Motivo / OS: "${cleanJustification}".` : ''
       } LED verde ativado no Gabinete ${key.cabinet} · Slot ${key.slotFormatted}.`,
     };
@@ -4625,9 +4630,45 @@ class KeyVaultEngine {
 
     const resolved = resolveQrPayload(trimmed, this.state.keys, this.state.reservations);
     if (!resolved) {
+      const badgeMatches = this.state.reservations.filter(
+        (r) =>
+          r.status === 'Aprovada' &&
+          matchesTokensInText(
+            trimmed,
+            `${r.requester.fullName} ${r.requester.registration} ${r.requester.department}`,
+          ),
+      );
+      if (badgeMatches.length === 1) {
+        const targetRes = badgeMatches[0];
+        const key = this.state.keys.find((k) => k.id === targetRes.keyId);
+        if (key) {
+          const result = this.releaseKey(targetRes.id, targetRes.pin, operatorName, {
+            badgeVerified: true,
+            viaQuickBar: true,
+            quickBarMethod: 'Crachá',
+            justification: options?.justification,
+          });
+          return {
+            ok: result.ok,
+            action: 'release',
+            key: result.key ?? key,
+            reservation: targetRes,
+            requiresJustification: result.requiresJustification,
+            message: result.ok
+              ? `Liberação concluída via crachá: ${key.code} (${key.name}) para ${targetRes.requester.fullName}.`
+              : result.message,
+          };
+        }
+      }
+      if (badgeMatches.length > 1) {
+        return {
+          ok: false,
+          message: `Encontradas ${badgeMatches.length} reservas para "${trimmed}". Selecione a reserva desejada na lista abaixo ou na aba Liberar.`,
+        };
+      }
       return {
         ok: false,
-        message: `Código, QR ou PIN "${trimmed}" não localizado no sistema.`,
+        message: `Código, nome, matrícula ou PIN "${trimmed}" não localizado no sistema.`,
       };
     }
 

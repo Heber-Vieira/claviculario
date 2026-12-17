@@ -508,7 +508,7 @@ export const KeySlotActionModal: React.FC<KeySlotActionModalProps> = ({
                   style={{ backgroundColor: 'var(--primary-color)' }}
                   className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 whitespace-nowrap cursor-pointer"
                 >
-                  Liberar Chave
+                  Liberar (Crachá Conferido)
                 </button>
               )}
 

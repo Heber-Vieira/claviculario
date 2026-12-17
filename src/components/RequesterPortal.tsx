@@ -448,7 +448,7 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                     Reserva Confirmada
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    Apresente o PIN ou QR Code ao operador no horário agendado para retirar a chave{' '}
+                    Apresente seu <strong>crachá corporativo</strong> no claviculário no horário agendado para retirar a chave{' '}
                     <span className="font-semibold text-[#0F172A]">
                       {bookingResult.key.code} — {bookingResult.key.name}
                     </span>
@@ -458,7 +458,7 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
 
                 <div className="grid items-center gap-5 rounded-2xl border border-slate-100 bg-[#F8FAFC] p-5 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <span className="text-xs font-semibold text-slate-500">PIN de Retirada</span>
+                    <span className="text-xs font-semibold text-slate-500">PIN / QR opcional</span>
                     <div className="font-mono text-3xl font-extrabold tracking-widest text-[var(--brand-primary)] tabular-nums">
                       {bookingResult.reservation.pin}
                     </div>

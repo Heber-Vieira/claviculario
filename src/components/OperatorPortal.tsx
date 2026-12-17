@@ -566,6 +566,30 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
     }
   };
 
+  const handleReleaseByBadge = (res: KeyReservation, key?: VaultKey) => {
+    const targetKey = key ?? state.keys.find((k) => k.id === res.keyId);
+    if (targetKey?.isCritical) {
+      setPendingCriticalRelease({
+        source: 'queue',
+        reservation: res,
+        key: targetKey,
+        pin: '',
+      });
+      return;
+    }
+
+    const result = keyVaultEngine.releaseKey(res.id, '', operatorLabel, {
+      badgeVerified: true,
+      quickBarMethod: 'Crachá',
+    });
+    if (result.ok) {
+      soundAlert.playSuccessChime();
+      setFeedbackBanner({ type: 'success', text: result.message });
+    } else {
+      setFeedbackBanner({ type: 'error', text: result.message });
+    }
+  };
+
   const handleReleaseQr = (res: KeyReservation, key?: VaultKey) => {
     const enteredPin = (pinInputs[res.id] ?? '').replace(/\s+/g, '').trim();
     const targetKey = key ?? state.keys.find((k) => k.id === res.keyId) ?? null;
@@ -640,13 +664,15 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
       return;
     }
 
+    const usingBadge = !pendingCriticalRelease.pin;
     const res = keyVaultEngine.releaseKey(
       pendingCriticalRelease.reservation.id,
       pendingCriticalRelease.pin,
       operatorLabel,
       {
-        viaQuickBar: true,
-        quickBarMethod: 'PIN',
+        badgeVerified: usingBadge,
+        viaQuickBar: !usingBadge,
+        quickBarMethod: usingBadge ? 'Crachá' : 'PIN',
         justification,
       },
     );
@@ -992,8 +1018,8 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
               setQuickDropdownOpen(false);
             }
           }}
-          placeholder="Buscar PIN, nome, chave ou bipar QR..."
-          aria-label="Busca dinâmica ou leitura rápida por PIN, nome, chave ou QR"
+          placeholder="Buscar nome, matrícula, chave, PIN ou bipar QR..."
+          aria-label="Busca dinâmica ou leitura rápida por nome, matrícula, chave, PIN ou QR"
           aria-expanded={showDropdown}
           aria-autocomplete="list"
           className={
@@ -1614,21 +1640,26 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
                           <div className="flex items-center justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() => handleValidatePin(reservation, key)}
-                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--primary-color)] hover:text-[var(--primary-color)] whitespace-nowrap cursor-pointer"
+                              onClick={() => handleReleaseByBadge(reservation, key)}
+                              style={{ backgroundColor: 'var(--primary-color)' }}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 whitespace-nowrap cursor-pointer"
                             >
-                              <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                              Validar PIN
+                              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                              Liberar (Crachá)
                             </button>
 
                             <button
                               type="button"
-                              onClick={() => handleReleaseQr(reservation, key)}
-                              style={{ backgroundColor: 'var(--primary-color)' }}
-                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 whitespace-nowrap cursor-pointer"
+                              onClick={() =>
+                                (pinInputs[reservation.id] ?? '').trim()
+                                  ? handleValidatePin(reservation, key)
+                                  : handleReleaseQr(reservation, key)
+                              }
+                              title="Opcional: validar por PIN ou ler QR Code"
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--primary-color)] hover:text-[var(--primary-color)] whitespace-nowrap cursor-pointer"
                             >
                               <QrCode className="h-3.5 w-3.5 shrink-0" />
-                              Ler QR
+                              {(pinInputs[reservation.id] ?? '').trim() ? 'PIN' : 'QR'}
                             </button>
 
                             {confirmCancelId === reservation.id ? (

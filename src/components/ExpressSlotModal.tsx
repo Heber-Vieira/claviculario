@@ -661,12 +661,12 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
                   Reserva Padrão Criada
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  A chave <strong>{keyItem.code}</strong> está reservada e aguardando retirada na fila <strong>Liberar</strong>.
+                  A chave <strong>{keyItem.code}</strong> está reservada. O solicitante deve apresentar o <strong>crachá</strong> no claviculário para retirada.
                 </p>
               </div>
-              <div className="inline-flex flex-col items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-6 py-3">
-                <span className="text-[11px] text-[var(--text-secondary)]">PIN de Retirada</span>
-                <span className="font-mono text-2xl font-extrabold tracking-widest text-[var(--primary-color)] tabular-nums">
+              <div className="inline-flex flex-col items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-5 py-2.5">
+                <span className="text-[10px] text-[var(--text-secondary)]">PIN opcional de conferência</span>
+                <span className="font-mono text-lg font-bold tracking-widest text-[var(--text-primary)] tabular-nums">
                   {stdSuccessPin}
                 </span>
               </div>
