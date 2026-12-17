@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -123,6 +124,53 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
   const [highlightedKeyIndex, setHighlightedKeyIndex] = useState<number>(0);
   const keyComboboxRef = useRef<HTMLDivElement | null>(null);
   const keyInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileKeySearchRef = useRef<HTMLInputElement | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false,
+  );
+  const [mobileViewportBox, setMobileViewportBox] = useState<{ top: number; height: number } | null>(
+    null,
+  );
+  const [mobileFloorFilter, setMobileFloorFilter] = useState<string>('ALL');
+  const [mobileOnlyAvailable, setMobileOnlyAvailable] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isMobileViewport || !isKeyDropdownOpen) {
+      setMobileViewportBox(null);
+      return;
+    }
+    const vv = window.visualViewport;
+    const updateBox = () => {
+      if (vv) {
+        setMobileViewportBox({
+          top: Math.max(0, Math.round(vv.offsetTop)),
+          height: Math.max(260, Math.round(vv.height)),
+        });
+      } else {
+        setMobileViewportBox({ top: 0, height: window.innerHeight });
+      }
+    };
+    updateBox();
+    const timer = window.setTimeout(() => mobileKeySearchRef.current?.focus(), 40);
+    vv?.addEventListener('resize', updateBox);
+    vv?.addEventListener('scroll', updateBox);
+    window.addEventListener('resize', updateBox);
+    return () => {
+      window.clearTimeout(timer);
+      vv?.removeEventListener('resize', updateBox);
+      vv?.removeEventListener('scroll', updateBox);
+      window.removeEventListener('resize', updateBox);
+    };
+  }, [isMobileViewport, isKeyDropdownOpen]);
 
   const [dateInput, setDateInput] = useState<string>(() => getDefaultDateAndTime().date);
   const [timeInput, setTimeInput] = useState<string>(() => getDefaultDateAndTime().time);
@@ -173,6 +221,18 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
 
   const debouncedKeyQuery = useDebouncedValue(keyDropdownQuery, 150);
 
+  const availableFloorChips = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const k of state.keys) {
+      if (k.floor && !seen.has(k.floor)) {
+        seen.add(k.floor);
+        list.push(k.floor);
+      }
+    }
+    return list;
+  }, [state.keys]);
+
   const searchableKeys = useMemo(() => {
     const priority: Record<VaultKey['status'], number> = {
       Disponível: 0,
@@ -183,13 +243,15 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
     };
 
     return state.keys
+      .filter((k) => (!mobileOnlyAvailable ? true : k.status === 'Disponível'))
+      .filter((k) => (mobileFloorFilter === 'ALL' ? true : k.floor === mobileFloorFilter))
       .filter((k) => matchesKeySearch(k, debouncedKeyQuery))
       .slice()
       .sort((a, b) => {
         const diff = priority[a.status] - priority[b.status];
         return diff !== 0 ? diff : a.code.localeCompare(b.code);
       });
-  }, [state.keys, debouncedKeyQuery]);
+  }, [state.keys, debouncedKeyQuery, mobileOnlyAvailable, mobileFloorFilter]);
 
   const displayedSearchKeys = useMemo(() => searchableKeys.slice(0, 80), [searchableKeys]);
 
@@ -755,16 +817,19 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                       aria-controls="req-key-listbox"
                       aria-autocomplete="list"
                       autoComplete="off"
+                      readOnly={isMobileViewport}
                       value={
-                        isKeyDropdownOpen
+                        isKeyDropdownOpen && !isMobileViewport
                           ? keyDropdownQuery
                           : selectedKey
                             ? `${selectedKey.code} - ${selectedKey.name} (${selectedKey.floor})`
                             : ''
                       }
                       onFocus={() => {
-                        setIsKeyDropdownOpen(true);
-                        setHighlightedKeyIndex(0);
+                        if (!isMobileViewport) {
+                          setIsKeyDropdownOpen(true);
+                          setHighlightedKeyIndex(0);
+                        }
                       }}
                       onClick={() => {
                         if (!isKeyDropdownOpen) {
@@ -857,7 +922,7 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                     </div>
                   </div>
 
-                  {isKeyDropdownOpen && (
+                  {isKeyDropdownOpen && !isMobileViewport && (
                     <div
                       id="req-key-listbox"
                       role="listbox"
@@ -931,6 +996,195 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                       </div>
                     </div>
                   )}
+
+                  {isKeyDropdownOpen &&
+                    isMobileViewport &&
+                    typeof document !== 'undefined' &&
+                    createPortal(
+                      <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Selecionar Chave ou Local"
+                        style={
+                          mobileViewportBox
+                            ? {
+                                top: `${mobileViewportBox.top}px`,
+                                height: `${mobileViewportBox.height}px`,
+                              }
+                            : undefined
+                        }
+                        className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-white"
+                      >
+                        {/* Sticky Top Search Bar */}
+                        <div className="shrink-0 border-b border-slate-200 bg-white px-4 pt-3 pb-2.5 space-y-2.5 shadow-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)]">
+                                <KeyRound className="h-4 w-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-bold text-[#0F172A] truncate">
+                                  Selecionar Chave / Local
+                                </h3>
+                                <p className="text-[11px] text-slate-500">
+                                  {searchableKeys.length}{' '}
+                                  {searchableKeys.length === 1
+                                    ? 'chave encontrada'
+                                    : 'chaves encontradas'}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsKeyDropdownOpen(false);
+                                setKeyDropdownQuery('');
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              Fechar
+                            </button>
+                          </div>
+
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--brand-primary)]" />
+                            <input
+                              ref={mobileKeySearchRef}
+                              type="search"
+                              enterKeyHint="search"
+                              autoComplete="off"
+                              value={keyDropdownQuery}
+                              onChange={(e) => {
+                                setKeyDropdownQuery(e.target.value);
+                                setHighlightedKeyIndex(0);
+                              }}
+                              placeholder="Buscar nome, código, andar, setor ou slot..."
+                              className="min-h-[42px] w-full rounded-xl border border-[var(--brand-primary)] bg-[#F8FAFC] pl-9 pr-9 text-sm text-[#0F172A] placeholder:text-slate-400 focus:bg-white focus:outline-none"
+                            />
+                            {keyDropdownQuery && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setKeyDropdownQuery('');
+                                  mobileKeySearchRef.current?.focus();
+                                }}
+                                aria-label="Limpar busca"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Quick Floor Chips + Available Filter */}
+                          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                            <button
+                              type="button"
+                              onClick={() => setMobileOnlyAvailable((v) => !v)}
+                              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                mobileOnlyAvailable
+                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-600'
+                              }`}
+                            >
+                              Só disponíveis
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMobileFloorFilter('ALL')}
+                              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                mobileFloorFilter === 'ALL'
+                                  ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                                  : 'border-slate-200 bg-white text-slate-600'
+                              }`}
+                            >
+                              Todos os andares
+                            </button>
+                            {availableFloorChips.map((floor) => (
+                              <button
+                                key={floor}
+                                type="button"
+                                onClick={() =>
+                                  setMobileFloorFilter((prev) => (prev === floor ? 'ALL' : floor))
+                                }
+                                className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  mobileFloorFilter === floor
+                                    ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                                    : 'border-slate-200 bg-white text-slate-600'
+                                }`}
+                              >
+                                {floor}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Full Remaining Height Scrollable List (auto-dismiss keyboard on scroll drag) */}
+                        <div
+                          onTouchMove={() => {
+                            if (document.activeElement === mobileKeySearchRef.current) {
+                              mobileKeySearchRef.current?.blur();
+                            }
+                          }}
+                          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y divide-y divide-slate-100 bg-white"
+                        >
+                          {displayedSearchKeys.length === 0 ? (
+                            <div className="px-5 py-10 text-center text-xs text-slate-500 space-y-2">
+                              <p>Nenhuma chave encontrada para os filtros atuais.</p>
+                              {(keyDropdownQuery || mobileFloorFilter !== 'ALL' || mobileOnlyAvailable) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setKeyDropdownQuery('');
+                                    setMobileFloorFilter('ALL');
+                                    setMobileOnlyAvailable(false);
+                                  }}
+                                  className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                                >
+                                  Limpar filtros
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            displayedSearchKeys.map((k) => {
+                              const isSelected = k.id === selectedKeyId;
+                              return (
+                                <button
+                                  key={k.id}
+                                  type="button"
+                                  onClick={() => handleSelectKeyFromCombobox(k)}
+                                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-slate-100 cursor-pointer ${
+                                    isSelected ? 'bg-[var(--brand-soft-tint)]' : 'bg-white'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
+                                      <span className="font-mono text-xs text-[var(--brand-primary)] shrink-0">
+                                        {k.code}
+                                      </span>
+                                      {k.isCritical && <CriticalKeyBadge compact />}
+                                      <span className="truncate">— {k.name}</span>
+                                    </div>
+                                    <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 tabular-nums">
+                                      {k.floor} · {k.sector} · Gabinete {k.cabinet} · Slot{' '}
+                                      {k.slotFormatted}
+                                    </p>
+                                  </div>
+                                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                                    <span
+                                      className={`h-2 w-2 rounded-full ${getStatusDotClass(k.status)}`}
+                                    />
+                                    {getStatusLabel(k.status)}
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>,
+                      document.body,
+                    )}
 
                   {selectedKey && (
                     <p className="mt-1.5 text-xs text-slate-500 font-mono tabular-nums">
@@ -1463,6 +1717,196 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                       })}
                     </div>
                   )}
+
+
+                  {isKeyDropdownOpen &&
+                    isMobileViewport &&
+                    typeof document !== 'undefined' &&
+                    createPortal(
+                      <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Selecionar Chave ou Local"
+                        style={
+                          mobileViewportBox
+                            ? {
+                                top: `${mobileViewportBox.top}px`,
+                                height: `${mobileViewportBox.height}px`,
+                              }
+                            : undefined
+                        }
+                        className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-white"
+                      >
+                        {/* Sticky Top Search Bar */}
+                        <div className="shrink-0 border-b border-slate-200 bg-white px-4 pt-3 pb-2.5 space-y-2.5 shadow-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)]">
+                                <KeyRound className="h-4 w-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-bold text-[#0F172A] truncate">
+                                  Selecionar Chave / Local
+                                </h3>
+                                <p className="text-[11px] text-slate-500">
+                                  {searchableKeys.length}{' '}
+                                  {searchableKeys.length === 1
+                                    ? 'chave encontrada'
+                                    : 'chaves encontradas'}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsKeyDropdownOpen(false);
+                                setKeyDropdownQuery('');
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              Fechar
+                            </button>
+                          </div>
+
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--brand-primary)]" />
+                            <input
+                              ref={mobileKeySearchRef}
+                              type="search"
+                              enterKeyHint="search"
+                              autoComplete="off"
+                              value={keyDropdownQuery}
+                              onChange={(e) => {
+                                setKeyDropdownQuery(e.target.value);
+                                setHighlightedKeyIndex(0);
+                              }}
+                              placeholder="Buscar nome, código, andar, setor ou slot..."
+                              className="min-h-[42px] w-full rounded-xl border border-[var(--brand-primary)] bg-[#F8FAFC] pl-9 pr-9 text-sm text-[#0F172A] placeholder:text-slate-400 focus:bg-white focus:outline-none"
+                            />
+                            {keyDropdownQuery && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setKeyDropdownQuery('');
+                                  mobileKeySearchRef.current?.focus();
+                                }}
+                                aria-label="Limpar busca"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Quick Floor Chips + Available Filter */}
+                          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                            <button
+                              type="button"
+                              onClick={() => setMobileOnlyAvailable((v) => !v)}
+                              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                mobileOnlyAvailable
+                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-600'
+                              }`}
+                            >
+                              Só disponíveis
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMobileFloorFilter('ALL')}
+                              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                mobileFloorFilter === 'ALL'
+                                  ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                                  : 'border-slate-200 bg-white text-slate-600'
+                              }`}
+                            >
+                              Todos os andares
+                            </button>
+                            {availableFloorChips.map((floor) => (
+                              <button
+                                key={floor}
+                                type="button"
+                                onClick={() =>
+                                  setMobileFloorFilter((prev) => (prev === floor ? 'ALL' : floor))
+                                }
+                                className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  mobileFloorFilter === floor
+                                    ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                                    : 'border-slate-200 bg-white text-slate-600'
+                                }`}
+                              >
+                                {floor}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Full Remaining Height Scrollable List (auto-dismiss keyboard on scroll drag) */}
+                        <div
+                          onTouchMove={() => {
+                            if (document.activeElement === mobileKeySearchRef.current) {
+                              mobileKeySearchRef.current?.blur();
+                            }
+                          }}
+                          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y divide-y divide-slate-100 bg-white"
+                        >
+                          {displayedSearchKeys.length === 0 ? (
+                            <div className="px-5 py-10 text-center text-xs text-slate-500 space-y-2">
+                              <p>Nenhuma chave encontrada para os filtros atuais.</p>
+                              {(keyDropdownQuery || mobileFloorFilter !== 'ALL' || mobileOnlyAvailable) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setKeyDropdownQuery('');
+                                    setMobileFloorFilter('ALL');
+                                    setMobileOnlyAvailable(false);
+                                  }}
+                                  className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                                >
+                                  Limpar filtros
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            displayedSearchKeys.map((k) => {
+                              const isSelected = k.id === selectedKeyId;
+                              return (
+                                <button
+                                  key={k.id}
+                                  type="button"
+                                  onClick={() => handleSelectKeyFromCombobox(k)}
+                                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-slate-100 cursor-pointer ${
+                                    isSelected ? 'bg-[var(--brand-soft-tint)]' : 'bg-white'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
+                                      <span className="font-mono text-xs text-[var(--brand-primary)] shrink-0">
+                                        {k.code}
+                                      </span>
+                                      {k.isCritical && <CriticalKeyBadge compact />}
+                                      <span className="truncate">— {k.name}</span>
+                                    </div>
+                                    <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 tabular-nums">
+                                      {k.floor} · {k.sector} · Gabinete {k.cabinet} · Slot{' '}
+                                      {k.slotFormatted}
+                                    </p>
+                                  </div>
+                                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                                    <span
+                                      className={`h-2 w-2 rounded-full ${getStatusDotClass(k.status)}`}
+                                    />
+                                    {getStatusLabel(k.status)}
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>,
+                      document.body,
+                    )}
                 </div>
 
                 {/* Column 2: Chaves atualmente em sua posse */}
@@ -1546,6 +1990,196 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                       })}
                     </div>
                   )}
+
+
+                  {isKeyDropdownOpen &&
+                    isMobileViewport &&
+                    typeof document !== 'undefined' &&
+                    createPortal(
+                      <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Selecionar Chave ou Local"
+                        style={
+                          mobileViewportBox
+                            ? {
+                                top: `${mobileViewportBox.top}px`,
+                                height: `${mobileViewportBox.height}px`,
+                              }
+                            : undefined
+                        }
+                        className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-white"
+                      >
+                        {/* Sticky Top Search Bar */}
+                        <div className="shrink-0 border-b border-slate-200 bg-white px-4 pt-3 pb-2.5 space-y-2.5 shadow-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)]">
+                                <KeyRound className="h-4 w-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-bold text-[#0F172A] truncate">
+                                  Selecionar Chave / Local
+                                </h3>
+                                <p className="text-[11px] text-slate-500">
+                                  {searchableKeys.length}{' '}
+                                  {searchableKeys.length === 1
+                                    ? 'chave encontrada'
+                                    : 'chaves encontradas'}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsKeyDropdownOpen(false);
+                                setKeyDropdownQuery('');
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              Fechar
+                            </button>
+                          </div>
+
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--brand-primary)]" />
+                            <input
+                              ref={mobileKeySearchRef}
+                              type="search"
+                              enterKeyHint="search"
+                              autoComplete="off"
+                              value={keyDropdownQuery}
+                              onChange={(e) => {
+                                setKeyDropdownQuery(e.target.value);
+                                setHighlightedKeyIndex(0);
+                              }}
+                              placeholder="Buscar nome, código, andar, setor ou slot..."
+                              className="min-h-[42px] w-full rounded-xl border border-[var(--brand-primary)] bg-[#F8FAFC] pl-9 pr-9 text-sm text-[#0F172A] placeholder:text-slate-400 focus:bg-white focus:outline-none"
+                            />
+                            {keyDropdownQuery && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setKeyDropdownQuery('');
+                                  mobileKeySearchRef.current?.focus();
+                                }}
+                                aria-label="Limpar busca"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Quick Floor Chips + Available Filter */}
+                          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                            <button
+                              type="button"
+                              onClick={() => setMobileOnlyAvailable((v) => !v)}
+                              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                mobileOnlyAvailable
+                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-600'
+                              }`}
+                            >
+                              Só disponíveis
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMobileFloorFilter('ALL')}
+                              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                mobileFloorFilter === 'ALL'
+                                  ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                                  : 'border-slate-200 bg-white text-slate-600'
+                              }`}
+                            >
+                              Todos os andares
+                            </button>
+                            {availableFloorChips.map((floor) => (
+                              <button
+                                key={floor}
+                                type="button"
+                                onClick={() =>
+                                  setMobileFloorFilter((prev) => (prev === floor ? 'ALL' : floor))
+                                }
+                                className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  mobileFloorFilter === floor
+                                    ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                                    : 'border-slate-200 bg-white text-slate-600'
+                                }`}
+                              >
+                                {floor}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Full Remaining Height Scrollable List (auto-dismiss keyboard on scroll drag) */}
+                        <div
+                          onTouchMove={() => {
+                            if (document.activeElement === mobileKeySearchRef.current) {
+                              mobileKeySearchRef.current?.blur();
+                            }
+                          }}
+                          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y divide-y divide-slate-100 bg-white"
+                        >
+                          {displayedSearchKeys.length === 0 ? (
+                            <div className="px-5 py-10 text-center text-xs text-slate-500 space-y-2">
+                              <p>Nenhuma chave encontrada para os filtros atuais.</p>
+                              {(keyDropdownQuery || mobileFloorFilter !== 'ALL' || mobileOnlyAvailable) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setKeyDropdownQuery('');
+                                    setMobileFloorFilter('ALL');
+                                    setMobileOnlyAvailable(false);
+                                  }}
+                                  className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                                >
+                                  Limpar filtros
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            displayedSearchKeys.map((k) => {
+                              const isSelected = k.id === selectedKeyId;
+                              return (
+                                <button
+                                  key={k.id}
+                                  type="button"
+                                  onClick={() => handleSelectKeyFromCombobox(k)}
+                                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-slate-100 cursor-pointer ${
+                                    isSelected ? 'bg-[var(--brand-soft-tint)]' : 'bg-white'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
+                                      <span className="font-mono text-xs text-[var(--brand-primary)] shrink-0">
+                                        {k.code}
+                                      </span>
+                                      {k.isCritical && <CriticalKeyBadge compact />}
+                                      <span className="truncate">— {k.name}</span>
+                                    </div>
+                                    <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 tabular-nums">
+                                      {k.floor} · {k.sector} · Gabinete {k.cabinet} · Slot{' '}
+                                      {k.slotFormatted}
+                                    </p>
+                                  </div>
+                                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                                    <span
+                                      className={`h-2 w-2 rounded-full ${getStatusDotClass(k.status)}`}
+                                    />
+                                    {getStatusLabel(k.status)}
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>,
+                      document.body,
+                    )}
                 </div>
               </div>
             )}
