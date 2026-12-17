@@ -383,7 +383,7 @@ export const OperationalDashboard: React.FC<OperationalDashboardProps> = ({
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <KeyRound className="h-3.5 w-3.5 shrink-0" />
-            Ir para Operação
+            Ir para Claviculário
           </button>
 
           {isAdmin && (
