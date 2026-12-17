@@ -1503,38 +1503,16 @@ export const VisualCabinetLocator: React.FC<VisualCabinetLocatorProps> = ({
           {/* Physical Mechanical Smart-Vault Rail Frame */}
           <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/75">
             {/* Top Brushed-Steel Sliding Guide Rail + Lock Beacon */}
-            {!compactMode && (
+            {!compactMode && lockSeq > 0 && (
             <div
               aria-hidden="true"
-              className="relative flex h-2.5 items-center justify-between border-b border-[var(--border-subtle)] bg-gradient-to-b from-slate-200/80 to-slate-100/60 px-3 dark:from-slate-800/90 dark:to-slate-900/80"
+              className="relative h-0.5 border-b border-[var(--border-subtle)]"
             >
-              <span className="h-1 w-1 rounded-full bg-slate-400 dark:bg-slate-600" />
-              <div className="flex items-center gap-1.5">
-                {cabinets.map((cab) => (
-                  <span
-                    key={cab.id}
-                    style={
-                      displayedCabinet === cab.id
-                        ? { backgroundColor: 'var(--primary-color)' }
-                        : undefined
-                    }
-                    className={`h-1 rounded-full transition-all duration-300 ${
-                      displayedCabinet === cab.id
-                        ? 'w-5'
-                        : 'w-1.5 bg-slate-300 dark:bg-slate-600'
-                    }`}
-                  />
-                ))}
-              </div>
-              <span className="h-1 w-1 rounded-full bg-slate-400 dark:bg-slate-600" />
-
-              {lockSeq > 0 && (
-                <div
-                  key={`beacon-${lockSeq}`}
-                  style={{ backgroundColor: 'var(--primary-color)' }}
-                  className="cabinet-lock-beacon pointer-events-none absolute inset-x-0 bottom-0 h-[2px] opacity-0"
-                />
-              )}
+              <div
+                key={`beacon-${lockSeq}`}
+                style={{ backgroundColor: 'var(--primary-color)' }}
+                className="cabinet-lock-beacon pointer-events-none absolute inset-x-0 bottom-0 h-[2px] opacity-0"
+              />
             </div>
             )}
 
