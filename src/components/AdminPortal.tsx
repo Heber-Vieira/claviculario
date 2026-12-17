@@ -117,7 +117,6 @@ import { KeyHistoryDrawer, resolveKeyForHistory } from './KeyHistoryDrawer';
 import { KeyQrTagModal } from './KeyQrTagModal';
 import { KeyStatusIcon } from './KeyStatusIcon';
 import { NotificationServersPanel } from './NotificationServersPanel';
-import { OperatorPortal } from './OperatorPortal';
 import { OperatorScheduleModal } from './OperatorScheduleModal';
 import { QrLabelsPrintPanel } from './QrLabelsPrintPanel';
 import { TablePagination, type PageSizeOption } from './TablePagination';
@@ -146,7 +145,6 @@ interface AdminPortalProps {
 }
 
 type AdminSection =
-  | 'overview'
   | 'operators'
   | 'keys'
   | 'qr-labels'
@@ -203,12 +201,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onChangeColorMode,
   requestedSubTab,
 }) => {
-  const [section, setSection] = useState<AdminSection>('overview');
+  const [section, setSection] = useState<AdminSection>('operators');
 
   useEffect(() => {
     if (!requestedSubTab?.subTab) return;
     const validSections: AdminSection[] = [
-      'overview',
       'operators',
       'keys',
       'qr-labels',
@@ -1672,7 +1669,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         activeId={section}
         onChange={setSection}
         items={[
-          { id: 'overview', label: 'Operação' },
           { id: 'operators', label: `Operadores (${state.operators.length})` },
           { id: 'keys', label: `Chaves (${state.keys.length})` },
           { id: 'qr-labels', label: 'Etiquetas' },
@@ -1696,12 +1692,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       />
 
       <div data-tour="admin-main" className="space-y-6">
-      {/* SECTION 1: Operations */}
-      {section === 'overview' && (
-        <OperatorPortal state={state} operatorLabel={adminLabel} isAdminContext />
-      )}
-
-      {/* SECTION 2: Operators CRUD & Work Schedules */}
+      {/* SECTION 1: Operators CRUD & Work Schedules */}
       {section === 'operators' && (
         <div className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

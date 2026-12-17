@@ -124,7 +124,7 @@ function detectExclusiveRequesterLink(): boolean {
 
 const PORTAL_TITLES: Record<PortalRole, string> = {
   dashboard: 'Dashboard Executivo',
-  operador: 'Operação do Claviculário',
+  operador: 'Claviculário',
   solicitante: 'Portal do Solicitante',
   administrador: 'Administração do Sistema',
 };
@@ -791,7 +791,7 @@ export default function App() {
       : []),
     {
       id: 'operador',
-      label: 'Operador',
+      label: 'Claviculário',
       icon: KeyRound,
       locked: !authenticatedUser,
       badge: authenticatedUser && overdueCount > 0 ? overdueCount : undefined,

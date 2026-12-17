@@ -32,7 +32,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Interface minimalista padrão ao entrar como Operador, com barra única de comandos, máximo espaço para o claviculário e botão Sair.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Sistema & Visual',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Barra Superior', 'Botões "Visão Completa" / "Modo Essencial" e "Sair"'],
@@ -52,7 +52,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Libere chaves agendadas ou registre devoluções instantaneamente bipando o QR Code da chave ou digitando o PIN + Enter.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Retirada & Devolução',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Barra de Comando / Operação Rápida', 'Campo "Bipar QR ou digitar PIN + Enter"'],
@@ -72,7 +72,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Visualize todos os gabinetes (A, B, C...) com legenda interativa na parte inferior e execute todas as ações clicando diretamente em qualquer chave.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Chaves & Mapa',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Aba "Claviculário"', 'Clique em qualquer gancho / chave do painel'],
@@ -92,7 +92,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Entregue chaves diretamente a técnicos ou equipe interna sem precisar de reserva prévia ou PIN.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Retirada & Devolução',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Aba "Claviculário"', 'Clicar em slot Livre', 'Aba "Retirada Rápida (Equipe Interna)"'],
@@ -112,7 +112,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Valide o PIN do solicitante, leia o QR Code obrigatório e exija Ordem de Serviço ou motivo em chaves restritas.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Retirada & Devolução',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Aba "Liberar"', 'Validar PIN / Ler QR'],
@@ -132,7 +132,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Registre devoluções normais ou por terceiros, prorrogue prazos em +1h e envie cobranças de atraso por WhatsApp, E-mail ou SMS.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Retirada & Devolução',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Aba "Devoluções"', 'Botões "Devolver / Ler QR", "+1h" e "Cobrar"'],
@@ -152,7 +152,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Destaque chaves livres, sinalize ganchos fisicamente vazios em âmbar e regularize divergências retroativamente.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Auditoria & Perdas',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Aba "Claviculário"', 'Botão "Modo Auditoria Física"'],
@@ -172,7 +172,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Registre extravio de chave vinculando o responsável, podendo promover com 1 clique a cópia reserva do Cofre para chave principal no mesmo slot.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Auditoria & Perdas',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Aba "Perda" (ou clique na chave > "Perda")', 'Formulário de Substituição'],
@@ -192,7 +192,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Gerencie cópias reservas guardadas no Cofre sem duplicar ganchos ou poluir a tela do solicitante, com saída emergencial, devolução em 1 clique e trilha na auditoria.',
     portal: 'operador',
-    portalLabel: 'Operador & Admin',
+    portalLabel: 'Claviculário & Admin',
     category: 'Chaves & Mapa',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação → Claviculário (Selo +R)', 'Administrador → Chaves (Ativar Reserva no Cofre)'],
@@ -212,7 +212,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Agrupe chaves diferentes presas na mesma argola (ex.: quadros elétricos) sob um único slot, com busca por qualquer sub-chave e conferência na devolução.',
     portal: 'operador',
-    portalLabel: 'Operador & Admin',
+    portalLabel: 'Claviculário & Admin',
     category: 'Chaves & Mapa',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação → Claviculário (Selo ×N)', 'Administrador → Chaves (Campo "Molho / Múltiplas Chaves")'],
@@ -232,7 +232,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Formalize a troca de plantão, imprima/exporte relatórios operacionais e exiba o QR Code de parede para autoatendimento.',
     portal: 'operador',
-    portalLabel: 'Operador',
+    portalLabel: 'Claviculário',
     category: 'Sistema & Visual',
     accessLevel: 'Operador e Admin',
     locationPath: ['Operação do Claviculário', 'Visão Completa', 'Cabeçalho Superior ("Passagem de Turno") e Barra de Ações ("Relatório" / "QR Code")'],
@@ -377,13 +377,13 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     portalLabel: 'Administrador',
     category: 'Chaves & Mapa',
     accessLevel: 'Somente Admin',
-    locationPath: ['Administrador', 'Aba "Chaves" (ou clique em "Vago" no mapa em Operação)'],
+    locationPath: ['Administrador', 'Aba "Chaves" (ou clique em "Vago" no mapa em Claviculário)'],
     whereHint:
       'Gerencie o inventário na aba "Chaves" (com botões Modelo Excel, Importar Excel, Nova Chave e Excluir Todas) ou clique em um slot pontilhado "Vago" no mapa do Claviculário.',
     steps: [
       'Acesse Administrador → Chaves para cadastrar manualmente ou importar em lote via planilha Excel (.xlsx / .xls).',
       'Use "Excluir" na linha ou "Excluir Todas" no topo para limpar o inventário com confirmação explícita.',
-      'Para ocupar um gancho vazio no armário, clique direto no slot "Vago" do mapa na aba Operação.',
+      'Para ocupar um gancho vazio no armário, clique direto no slot "Vago" do mapa na página Claviculário.',
     ],
     targetSubTab: 'keys',
     keywords: 'chaves cadastro editar critica restrita alocar slot vago gancho rfid excel excluir todas confirmacao',
@@ -557,7 +557,7 @@ export const SYSTEM_FEATURE_CATALOG: SystemFeatureEntry[] = [
     summary:
       'Simule um atraso crítico para validar alertas sonoros e visuais e exclua os dados do teste com confirmação dedicada.',
     portal: 'operador',
-    portalLabel: 'Operador e Admin',
+    portalLabel: 'Claviculário e Admin',
     category: 'Retirada & Devolução',
     accessLevel: 'Operador e Admin',
     locationPath: ['Barra Superior / Menu Lateral', 'Botão "Testar Alerta"', 'Botão "Excluir Teste"'],

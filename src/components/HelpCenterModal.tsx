@@ -541,7 +541,7 @@ const FEATURE_CATEGORIES: ('Todas' | FeatureCategory)[] = [
 
 const FEATURE_PORTALS: { id: 'todos' | PortalRole; label: string }[] = [
   { id: 'todos', label: 'Todos os Módulos' },
-  { id: 'operador', label: 'Operador' },
+  { id: 'operador', label: 'Claviculário' },
   { id: 'solicitante', label: 'Solicitante' },
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'administrador', label: 'Administrador' },

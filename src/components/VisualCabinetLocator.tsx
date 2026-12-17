@@ -2193,6 +2193,7 @@ export const VisualCabinetLocator: React.FC<VisualCabinetLocatorProps> = ({
         keyItem={expressModalKey}
         operators={state.operators}
         technicians={state.technicians}
+        reservationFormConfig={state.reservationFormConfig}
         operatorLabel={operatorLabel}
         onClose={() => setExpressModalKeyId(null)}
         onExpressSuccess={(msg, updatedKey) => {

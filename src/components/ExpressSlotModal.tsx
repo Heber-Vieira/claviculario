@@ -17,9 +17,18 @@ import {
 } from 'lucide-react';
 import { formatBrazilianPhone } from '../services/fieldValidation';
 import { getFloorIdentity } from '../services/floorIdentity';
-import { DEFAULT_TECHNICIANS, keyVaultEngine } from '../services/keyVaultEngine';
+import {
+  DEFAULT_RESERVATION_FORM_CONFIG,
+  DEFAULT_TECHNICIANS,
+  keyVaultEngine,
+} from '../services/keyVaultEngine';
 import { soundAlert } from '../services/soundAlert';
-import type { OperatorUser, TechnicianProfile, VaultKey } from '../types/keyVault';
+import type {
+  OperatorUser,
+  ReservationFormConfig,
+  TechnicianProfile,
+  VaultKey,
+} from '../types/keyVault';
 import { CriticalKeyBadge } from './CriticalKeyBadge';
 
 export interface QuickTechProfile {
@@ -112,6 +121,7 @@ interface ExpressSlotModalProps {
   keyItem: VaultKey | null;
   operators: OperatorUser[];
   technicians?: TechnicianProfile[];
+  reservationFormConfig?: ReservationFormConfig;
   operatorLabel: string;
   onClose: () => void;
   onExpressSuccess: (message: string, key: VaultKey) => void;
@@ -132,6 +142,7 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
   keyItem,
   operators,
   technicians,
+  reservationFormConfig,
   operatorLabel,
   onClose,
   onExpressSuccess,
@@ -282,6 +293,11 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
     onClose();
   };
 
+  const formConfig =
+    reservationFormConfig ??
+    keyVaultEngine.getState().reservationFormConfig ??
+    DEFAULT_RESERVATION_FORM_CONFIG;
+
   const handleConfirmStandardBooking = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -292,10 +308,10 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
       keyId: keyItem.id,
       requester: {
         fullName: stdName,
-        registration: stdReg,
-        department: stdDept,
-        email: stdEmail,
-        phone: stdPhone,
+        registration: formConfig.showRegistration ? stdReg : '',
+        department: formConfig.showDepartment ? stdDept : '',
+        email: formConfig.showTeams ? stdEmail : '',
+        phone: formConfig.showPhone ? stdPhone : '',
       },
       pickupAt: now.toISOString(),
       dueAt: due.toISOString(),
@@ -667,7 +683,8 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
             </div>
           ) : (
             <form onSubmit={handleConfirmStandardBooking} className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
+              {/* Row 1: Nome Completo + Teams */}
+              <div className={`grid gap-3 ${formConfig.showTeams ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
                     Nome Completo *
@@ -681,77 +698,101 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
                     className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Matrícula *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={stdReg}
-                    onChange={(e) => setStdReg(e.target.value.toUpperCase())}
-                    placeholder="Ex: MAT-84512"
-                    className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
-                  />
-                </div>
+                {formConfig.showTeams && (
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                      Teams *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={stdEmail}
+                      onChange={(e) => setStdEmail(e.target.value)}
+                      placeholder="@nome.sobrenome ou nome@empresa.com.br"
+                      className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Setor / Departamento *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={stdDept}
-                    onChange={(e) => setStdDept(e.target.value)}
-                    placeholder="Ex: Operações"
-                    className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
-                  />
+              {/* Row 2: Telefone + Área/Departamento */}
+              {(formConfig.showPhone || formConfig.showDepartment) && (
+                <div
+                  className={`grid gap-3 ${
+                    formConfig.showPhone && formConfig.showDepartment
+                      ? 'sm:grid-cols-2'
+                      : 'grid-cols-1'
+                  }`}
+                >
+                  {formConfig.showPhone && (
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                        Telefone *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={stdPhone}
+                        onChange={(e) => setStdPhone(formatBrazilianPhone(e.target.value))}
+                        placeholder="(31) 99815-4420"
+                        className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
+                      />
+                    </div>
+                  )}
+                  {formConfig.showDepartment && (
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                        Área/Departamento *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={stdDept}
+                        onChange={(e) => setStdDept(e.target.value)}
+                        placeholder="Ex: Operações, Engenharia"
+                        className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Telefone / WhatsApp *
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={stdPhone}
-                    onChange={(e) => setStdPhone(formatBrazilianPhone(e.target.value))}
-                    placeholder="(31) 99999-9999"
-                    className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
-                  />
-                </div>
-              </div>
+              )}
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              {/* Row 3: Matrícula + Duração */}
+              <div
+                className={`grid gap-3 ${
+                  formConfig.showRegistration ? 'sm:grid-cols-2' : 'grid-cols-1'
+                }`}
+              >
+                {formConfig.showRegistration && (
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
+                      Matrícula *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={stdReg}
+                      onChange={(e) => setStdReg(e.target.value.toUpperCase())}
+                      placeholder="Ex: MAT-84512"
+                      className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
-                    E-mail Corporativo *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={stdEmail}
-                    onChange={(e) => setStdEmail(e.target.value)}
-                    placeholder="nome@empresa.com.br"
-                    className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 text-xs text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Prazo Previsto
+                    Duração (horas)
                   </label>
                   <select
                     value={stdDuration}
                     onChange={(e) => setStdDuration(Number(e.target.value))}
                     className="min-h-[38px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--primary-color)] focus:outline-none cursor-pointer"
                   >
-                    <option value={60}>1 hora</option>
                     <option value={120}>2 horas</option>
+                    <option value={180}>3 horas</option>
                     <option value={240}>4 horas</option>
-                    <option value={480}>8 horas (Expediente)</option>
+                    <option value={360}>6 horas</option>
+                    <option value={480}>8 horas</option>
+                    <option value={540}>9 horas</option>
                   </select>
                 </div>
               </div>
