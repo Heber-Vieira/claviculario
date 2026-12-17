@@ -265,6 +265,8 @@ export async function loadVaultStateFromSupabase(): Promise<{
     spareCheckoutAt: r.spare_checkout_at ?? undefined,
     spareCheckedOutBy: r.spare_checked_out_by ?? undefined,
     bundleKeys: Array.isArray(r.bundle_keys) ? r.bundle_keys : undefined,
+    restrictedAccessMode: r.restricted_access_mode ?? undefined,
+    authorizedPeople: Array.isArray(r.authorized_people) ? r.authorized_people : undefined,
   }));
 
   const reservations: KeyReservation[] = (reservationsRes.data ?? [])
@@ -390,6 +392,8 @@ export async function saveVaultStateToSupabase(state: KeyVaultState): Promise<bo
     spare_checkout_at: k.spareCheckoutAt ?? null,
     spare_checked_out_by: k.spareCheckedOutBy ?? null,
     bundle_keys: k.bundleKeys ?? null,
+    restricted_access_mode: k.restrictedAccessMode ?? null,
+    authorized_people: k.authorizedPeople ?? null,
   }));
 
   const reservationRows = (state.reservations ?? []).map((r) => ({

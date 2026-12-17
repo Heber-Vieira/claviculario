@@ -6,6 +6,7 @@ import {
 import type {
   AuditActionType,
   AuditLogEntry,
+  AuthorizedKeyPerson,
   BookingValidationResult,
   BuildingStructureConfig,
   CabinetId,
@@ -21,6 +22,7 @@ import type {
   PhysicalOrgTrainingAck,
   RequesterInfo,
   ReservationFormConfig,
+  RestrictedAccessMode,
   ReturnCourierInfo,
   SuggestedTimeSlot,
   TechnicianProfile,
@@ -1240,6 +1242,67 @@ class KeyVaultEngine {
     return true;
   }
 
+  private checkCriticalKeyAccess(
+    key: VaultKey,
+    person: { fullName?: string; registration?: string },
+  ): { allowed: boolean; reason?: string } {
+    if (!key.isCritical || !key.restrictedAccessMode || key.restrictedAccessMode === 'all') {
+      return { allowed: true };
+    }
+
+    const normReg = (person.registration ?? '').trim().toUpperCase();
+    const normName = (person.fullName ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (key.restrictedAccessMode === 'technicians_only') {
+      const techs = (this.state.technicians ?? DEFAULT_TECHNICIANS).filter((t) => t.active);
+      const matched = techs.some((t) => {
+        const tReg = t.registration.trim().toUpperCase();
+        const tName = t.fullName
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .trim();
+        return (normReg && tReg === normReg) || (normName && tName === normName);
+      });
+      if (!matched) {
+        return {
+          allowed: false,
+          reason: `A chave ${key.code} tem acesso restrito: retirada permitida apenas para técnicos cadastrados.`,
+        };
+      }
+      return { allowed: true };
+    }
+
+    if (key.restrictedAccessMode === 'authorized_list') {
+      const authorized = key.authorizedPeople ?? [];
+      const matched = authorized.some((p) => {
+        const pReg = p.registration.trim().toUpperCase();
+        const pName = p.fullName
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .trim();
+        return (normReg && pReg && pReg === normReg) || (normName && pName && pName === normName);
+      });
+      if (!matched) {
+        return {
+          allowed: false,
+          reason: `A chave ${key.code} tem acesso restrito: solicitante não consta na lista de pessoas autorizadas para reservar ou retirar esta chave.`,
+        };
+      }
+      return { allowed: true };
+    }
+
+    return { allowed: true };
+  }
+
   public requestReservation(params: {
     keyId: string;
     requester: RequesterInfo;
@@ -1262,6 +1325,18 @@ class KeyVaultEngine {
         approved: false,
         key,
         reason: requesterValidation.firstError ?? 'Verifique os dados informados.',
+      };
+    }
+
+    const accessCheck = this.checkCriticalKeyAccess(key, {
+      fullName: params.requester.fullName,
+      registration: params.requester.registration,
+    });
+    if (!accessCheck.allowed) {
+      return {
+        approved: false,
+        key,
+        reason: accessCheck.reason ?? 'Solicitante não autorizado para esta chave restrita.',
       };
     }
 
@@ -1490,6 +1565,19 @@ class KeyVaultEngine {
     const key = this.state.keys.find((k) => k.id === res.keyId);
     if (!key) return { ok: false, message: 'Chave não encontrada.' };
 
+    const accessCheck = this.checkCriticalKeyAccess(key, {
+      fullName: res.requester.fullName,
+      registration: res.requester.registration,
+    });
+    if (!accessCheck.allowed) {
+      return {
+        ok: false,
+        key,
+        reservation: res,
+        message: accessCheck.reason ?? 'Solicitante não autorizado para retirar esta chave restrita.',
+      };
+    }
+
     const activeLoanConflict = this.state.reservations.some(
       (r) =>
         r.id !== res.id &&
@@ -1603,6 +1691,18 @@ class KeyVaultEngine {
 
     const cleanName = params.technicianName.trim().replace(/\s+/g, ' ');
     const cleanReg = params.technicianRegistration.trim().toUpperCase();
+
+    const accessCheck = this.checkCriticalKeyAccess(key, {
+      fullName: cleanName,
+      registration: cleanReg,
+    });
+    if (!accessCheck.allowed) {
+      return {
+        ok: false,
+        key,
+        message: accessCheck.reason ?? 'Técnico não autorizado para retirar esta chave restrita.',
+      };
+    }
     if (cleanName.length < 3) {
       return { ok: false, message: 'Selecione ou informe o técnico/operador responsável.' };
     }
@@ -3290,6 +3390,8 @@ class KeyVaultEngine {
       floor: FloorName;
       sector: string;
       isCritical?: boolean;
+      restrictedAccessMode?: RestrictedAccessMode;
+      authorizedPeople?: AuthorizedKeyPerson[];
       hasSpareKey?: boolean;
       spareVaultLocation?: string;
       bundleKeys?: string[];
@@ -3323,6 +3425,19 @@ class KeyVaultEngine {
     }
 
     const isCritical = Boolean(params.isCritical);
+    const restrictedAccessMode: RestrictedAccessMode | undefined = isCritical
+      ? params.restrictedAccessMode ?? 'all'
+      : undefined;
+    const authorizedPeople: AuthorizedKeyPerson[] | undefined =
+      isCritical && restrictedAccessMode === 'authorized_list'
+        ? (params.authorizedPeople ?? []).filter((p) => p.fullName.trim().length >= 2)
+        : undefined;
+    if (isCritical && restrictedAccessMode === 'authorized_list' && (!authorizedPeople || authorizedPeople.length === 0)) {
+      return {
+        ok: false,
+        message: 'Adicione pelo menos 1 pessoa autorizada ou altere a regra de acesso restrito.',
+      };
+    }
     const hasSpareKey = Boolean(params.hasSpareKey);
     const spareVaultLocation = hasSpareKey
       ? params.spareVaultLocation?.trim().replace(/\s+/g, ' ') || 'Cofre'
@@ -3340,6 +3455,8 @@ class KeyVaultEngine {
       sector: params.sector.trim().replace(/\s+/g, ' '),
       status: 'Disponível',
       isCritical,
+      restrictedAccessMode,
+      authorizedPeople,
       hasSpareKey,
       spareKeyStatus: hasSpareKey ? 'No Cofre' : undefined,
       spareVaultLocation,
@@ -3376,6 +3493,8 @@ class KeyVaultEngine {
       floor: FloorName;
       sector: string;
       isCritical?: boolean;
+      restrictedAccessMode?: RestrictedAccessMode;
+      authorizedPeople?: AuthorizedKeyPerson[];
       hasSpareKey?: boolean;
       spareVaultLocation?: string;
       bundleKeys?: string[];
@@ -3405,6 +3524,25 @@ class KeyVaultEngine {
 
     const nextCritical =
       typeof params.isCritical === 'boolean' ? params.isCritical : Boolean(existing.isCritical);
+    const nextRestrictedMode: RestrictedAccessMode | undefined = nextCritical
+      ? params.restrictedAccessMode ?? existing.restrictedAccessMode ?? 'all'
+      : undefined;
+    const nextAuthorizedPeople: AuthorizedKeyPerson[] | undefined =
+      nextCritical && nextRestrictedMode === 'authorized_list'
+        ? (params.authorizedPeople ?? existing.authorizedPeople ?? []).filter(
+            (p) => p.fullName.trim().length >= 2,
+          )
+        : undefined;
+    if (
+      nextCritical &&
+      nextRestrictedMode === 'authorized_list' &&
+      (!nextAuthorizedPeople || nextAuthorizedPeople.length === 0)
+    ) {
+      return {
+        ok: false,
+        message: 'Adicione pelo menos 1 pessoa autorizada ou altere a regra de acesso restrito.',
+      };
+    }
     const nextHasSpare =
       typeof params.hasSpareKey === 'boolean' ? params.hasSpareKey : Boolean(existing.hasSpareKey);
     const nextSpareLocation = nextHasSpare
@@ -3425,6 +3563,8 @@ class KeyVaultEngine {
       floor: params.floor,
       sector: params.sector.trim().replace(/\s+/g, ' '),
       isCritical: nextCritical,
+      restrictedAccessMode: nextRestrictedMode,
+      authorizedPeople: nextAuthorizedPeople,
       hasSpareKey: nextHasSpare,
       spareKeyStatus: nextHasSpare ? existing.spareKeyStatus ?? 'No Cofre' : undefined,
       spareVaultLocation: nextSpareLocation,
@@ -3574,6 +3714,42 @@ class KeyVaultEngine {
           ? ` (${canceledReservationsCount} reserva(s)/empréstimo(s) ativo(s) encerrado(s))`
           : ''
       }.`,
+    };
+  }
+
+  public clearMovementHistory(_adminName: string): {
+    ok: boolean;
+    clearedAuditCount: number;
+    clearedReservationCount: number;
+    message: string;
+  } {
+    const clearedAuditCount = this.state.auditLogs.length;
+    const activeReservations = this.state.reservations.filter(
+      (r) => r.status === 'Aprovada' || r.status === 'Em Uso' || r.status === 'Atrasada',
+    );
+    const clearedReservationCount = this.state.reservations.length - activeReservations.length;
+
+    if (clearedAuditCount === 0 && clearedReservationCount === 0) {
+      return {
+        ok: false,
+        clearedAuditCount: 0,
+        clearedReservationCount: 0,
+        message: 'Não há histórico de movimentações para limpar.',
+      };
+    }
+
+    this.state = {
+      ...this.state,
+      auditLogs: [],
+      reservations: activeReservations,
+    };
+    this.notify();
+
+    return {
+      ok: true,
+      clearedAuditCount,
+      clearedReservationCount,
+      message: `Histórico limpo: ${clearedAuditCount} registro(s) de auditoria e ${clearedReservationCount} movimentação(ões) encerrada(s) removida(s).`,
     };
   }
 

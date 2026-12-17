@@ -467,8 +467,10 @@ export function validateRoomName(value: string): FieldValidationResult {
   }
   const words = trimmed.split(' ').filter(Boolean);
   for (const word of words) {
+    // Allow technical acronyms / abbreviations (e.g., DML'S, QGBT, CFTV, SPDA)
+    if (word === word.toUpperCase() && /[\p{L}]/u.test(word)) continue;
     const clean = word.replace(/[^\p{L}]/gu, '');
-    if (clean.length >= 4 && !hasVowel(clean)) {
+    if (clean.length >= 6 && !hasVowel(clean)) {
       return { valid: false, message: 'Informe uma descrição real para a chave ou sala (ex: Sala de Reuniões A).' };
     }
   }

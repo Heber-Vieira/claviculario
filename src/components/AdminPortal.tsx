@@ -85,6 +85,7 @@ import {
 } from '../services/themePalette';
 import type {
   AuditActionType,
+  AuthorizedKeyPerson,
   CabinetId,
   FloorName,
   KeyVaultState,
@@ -94,6 +95,7 @@ import type {
   OperatorUser,
   OperatorWorkSchedule,
   ReservationFormConfig,
+  RestrictedAccessMode,
   TechnicianProfile,
   ThemePalette,
   VaultKey,
@@ -504,6 +506,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     | { kind: 'delete-loss'; loss: LossReplacementRecord }
     | { kind: 'lgpd-anonymize-expired' }
     | { kind: 'lgpd-anonymize-subject'; query: string }
+    | { kind: 'clear-movement-history' }
     | { kind: 'remove-logo' }
     | null
   >(null);
@@ -544,6 +547,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     floor: FloorName;
     sector: string;
     isCritical: boolean;
+    restrictedAccessMode: RestrictedAccessMode;
+    authorizedPeople: AuthorizedKeyPerson[];
     hasSpareKey: boolean;
     spareVaultLocation: string;
     bundleKeys: string[];
@@ -556,10 +561,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     floor: floors[0] ?? 'Térreo',
     sector: '',
     isCritical: false,
+    restrictedAccessMode: 'all',
+    authorizedPeople: [],
     hasSpareKey: false,
     spareVaultLocation: 'Cofre',
     bundleKeys: [],
   });
+  const [authPersonDraft, setAuthPersonDraft] = useState<{
+    fullName: string;
+    registration: string;
+    roleTitle: string;
+  }>({ fullName: '', registration: '', roleTitle: '' });
   const [bundleDraft, setBundleDraft] = useState('');
 
   // Audit filters & Key History Drawer
@@ -1013,10 +1025,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       floor: floors[Math.min(1, floors.length - 1)] ?? 'Térreo',
       sector: '',
       isCritical: false,
+      restrictedAccessMode: 'all',
+      authorizedPeople: [],
       hasSpareKey: false,
       spareVaultLocation: 'Cofre',
       bundleKeys: [],
     });
+    setAuthPersonDraft({ fullName: '', registration: '', roleTitle: '' });
     setBundleDraft('');
     setKeyModalOpen(true);
   };
@@ -1034,10 +1049,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       floor: key.floor,
       sector: key.sector,
       isCritical: Boolean(key.isCritical),
+      restrictedAccessMode: key.restrictedAccessMode ?? 'all',
+      authorizedPeople: key.authorizedPeople ? [...key.authorizedPeople] : [],
       hasSpareKey: Boolean(key.hasSpareKey),
       spareVaultLocation: key.spareVaultLocation ?? 'Cofre',
       bundleKeys: key.bundleKeys ? [...key.bundleKeys] : [],
     });
+    setAuthPersonDraft({ fullName: '', registration: '', roleTitle: '' });
     setBundleDraft('');
     setKeyModalOpen(true);
   };
@@ -1077,6 +1095,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             floor: newKeyForm.floor,
             sector: newKeyForm.sector,
             isCritical: newKeyForm.isCritical,
+            restrictedAccessMode: newKeyForm.restrictedAccessMode,
+            authorizedPeople: newKeyForm.authorizedPeople,
             hasSpareKey: newKeyForm.hasSpareKey,
             spareVaultLocation: newKeyForm.spareVaultLocation,
             bundleKeys: finalBundleKeys,
@@ -2740,7 +2760,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {section === 'audit' && (
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-12">
-            <div className="relative md:col-span-5">
+            <div className="relative md:col-span-4">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -2768,7 +2788,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               value={auditActionFilter}
               onChange={(e) => setAuditActionFilter(e.target.value as AuditActionType | 'TODAS')}
               aria-label="Filtrar por evento"
-              className="md:col-span-4 min-h-[44px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
+              className="md:col-span-3 min-h-[44px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-[#0F172A] focus:border-[var(--brand-primary)] focus:outline-none"
             >
               <option value="TODAS">Todas as ações</option>
               <option value="RESERVA">Reservas</option>
@@ -2789,6 +2809,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <option value="GESTÃO_OPERADOR">Sistema e Operadores</option>
               <option value="BACKUP_SISTEMA">Backup e Restauração</option>
             </select>
+
+            <button
+              type="button"
+              disabled={
+                state.auditLogs.length === 0 &&
+                state.reservations.every(
+                  (r) =>
+                    r.status === 'Aprovada' || r.status === 'Em Uso' || r.status === 'Atrasada',
+                )
+              }
+              onClick={() => setPendingConfirm({ kind: 'clear-movement-history' })}
+              title="Limpar todo o histórico de movimentações e auditoria do sistema"
+              className="md:col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-[#DC2626] transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+              Limpar Histórico
+            </button>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
@@ -4632,35 +4669,202 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
 
               <div
-                className={`flex items-start justify-between gap-2 rounded-xl border p-3.5 transition-colors ${
+                className={`space-y-3 rounded-xl border p-3.5 transition-colors ${
                   newKeyForm.isCritical
                     ? 'border-amber-400 bg-amber-50/80 dark:border-amber-700 dark:bg-amber-950/40'
                     : 'border-slate-200 bg-[#F8FAFC]'
                 }`}
               >
-                <label className="flex items-start gap-3 flex-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={newKeyForm.isCritical}
-                    onChange={(e) =>
-                      setNewKeyForm({ ...newKeyForm, isCritical: e.target.checked })
-                    }
-                    className="mt-0.5 h-4 w-4 accent-amber-600"
+                <div className="flex items-start justify-between gap-2">
+                  <label className="flex items-start gap-3 flex-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newKeyForm.isCritical}
+                      onChange={(e) =>
+                        setNewKeyForm({ ...newKeyForm, isCritical: e.target.checked })
+                      }
+                      className="mt-0.5 h-4 w-4 accent-amber-600"
+                    />
+                    <div className="space-y-0.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                        <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
+                        Chave Crítica / Acesso Restrito
+                      </span>
+                      <span className="block text-[11px] text-slate-500 leading-snug">
+                        Exibe selo de proteção e exige que o operador informe o Motivo / Ordem de Serviço antes da liberação.
+                      </span>
+                    </div>
+                  </label>
+                  <HelpTooltip
+                    title="Chave Crítica / Acesso Restrito"
+                    text="Ative para cofres, salas de servidores, subestações ou locais sensíveis. Você também pode restringir quem pode reservar ou retirar esta chave."
                   />
-                  <div className="space-y-0.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
-                      <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
-                      Chave Crítica / Acesso Restrito
-                    </span>
-                    <span className="block text-[11px] text-slate-500 leading-snug">
-                      Exibe selo de proteção e exige que o operador informe o Motivo / Ordem de Serviço antes da liberação.
-                    </span>
+                </div>
+
+                {newKeyForm.isCritical && (
+                  <div className="space-y-2.5 border-t border-amber-200/80 pt-2.5 dark:border-amber-800/60">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                        Quem pode reservar e retirar esta chave?
+                      </label>
+                      <select
+                        value={newKeyForm.restrictedAccessMode}
+                        onChange={(e) =>
+                          setNewKeyForm({
+                            ...newKeyForm,
+                            restrictedAccessMode: e.target.value as RestrictedAccessMode,
+                          })
+                        }
+                        className="min-h-[36px] w-full rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-medium text-[#0F172A] focus:border-amber-500 focus:outline-none cursor-pointer"
+                      >
+                        <option value="all">Qualquer solicitante (exige apenas Motivo / OS)</option>
+                        <option value="technicians_only">Somente Técnicos cadastrados</option>
+                        <option value="authorized_list">Somente pessoas autorizadas na lista abaixo</option>
+                      </select>
+                    </div>
+
+                    {newKeyForm.restrictedAccessMode === 'authorized_list' && (
+                      <div className="space-y-2 rounded-lg border border-amber-200 bg-white/90 p-2.5">
+                        <div className="grid gap-1.5 sm:grid-cols-12">
+                          <input
+                            type="text"
+                            value={authPersonDraft.fullName}
+                            onChange={(e) =>
+                              setAuthPersonDraft({ ...authPersonDraft, fullName: e.target.value })
+                            }
+                            placeholder="Nome completo *"
+                            className="sm:col-span-5 min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#0F172A] focus:border-amber-500 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={authPersonDraft.registration}
+                            onChange={(e) =>
+                              setAuthPersonDraft({
+                                ...authPersonDraft,
+                                registration: e.target.value.toUpperCase(),
+                              })
+                            }
+                            placeholder="Matrícula *"
+                            className="sm:col-span-3 min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 font-mono text-xs text-[#0F172A] focus:border-amber-500 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={authPersonDraft.roleTitle}
+                            onChange={(e) =>
+                              setAuthPersonDraft({ ...authPersonDraft, roleTitle: e.target.value })
+                            }
+                            placeholder="Função (opcional)"
+                            className="sm:col-span-3 min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#0F172A] focus:border-amber-500 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const name = authPersonDraft.fullName.trim().replace(/\s+/g, ' ');
+                              const reg = authPersonDraft.registration.trim().toUpperCase();
+                              if (name.length < 2 || !reg) return;
+                              const already = newKeyForm.authorizedPeople.some(
+                                (p) => p.registration.toUpperCase() === reg,
+                              );
+                              if (already) return;
+                              setNewKeyForm((prev) => ({
+                                ...prev,
+                                authorizedPeople: [
+                                  ...prev.authorizedPeople,
+                                  {
+                                    id: `auth-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                                    fullName: name,
+                                    registration: reg,
+                                    roleTitle: authPersonDraft.roleTitle.trim() || undefined,
+                                  },
+                                ],
+                              }));
+                              setAuthPersonDraft({ fullName: '', registration: '', roleTitle: '' });
+                            }}
+                            className="sm:col-span-1 min-h-[34px] rounded-lg bg-amber-600 px-2 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
+                            title="Adicionar autorizado"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        {(state.technicians ?? DEFAULT_TECHNICIANS).filter((t) => t.active).length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              Adicionar técnico:
+                            </span>
+                            {(state.technicians ?? DEFAULT_TECHNICIANS)
+                              .filter(
+                                (t) =>
+                                  t.active &&
+                                  !newKeyForm.authorizedPeople.some(
+                                    (p) => p.registration.toUpperCase() === t.registration.toUpperCase(),
+                                  ),
+                              )
+                              .slice(0, 6)
+                              .map((tech) => (
+                                <button
+                                  key={tech.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setNewKeyForm((prev) => ({
+                                      ...prev,
+                                      authorizedPeople: [
+                                        ...prev.authorizedPeople,
+                                        {
+                                          id: `auth-${tech.id}`,
+                                          fullName: tech.fullName,
+                                          registration: tech.registration,
+                                          roleTitle: tech.roleTitle,
+                                        },
+                                      ],
+                                    }))
+                                  }
+                                  className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:border-amber-400 hover:bg-amber-50 cursor-pointer"
+                                >
+                                  + {tech.fullName.split(' ')[0]} ({tech.registration})
+                                </button>
+                              ))}
+                          </div>
+                        )}
+
+                        {newKeyForm.authorizedPeople.length === 0 ? (
+                          <p className="text-[11px] text-amber-700">
+                            Nenhuma pessoa adicionada. Cadastre pelo menos 1 autorizado acima.
+                          </p>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {newKeyForm.authorizedPeople.map((person) => (
+                              <span
+                                key={person.id}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-900"
+                              >
+                                <span>
+                                  {person.fullName} ({person.registration}
+                                  {person.roleTitle ? ` · ${person.roleTitle}` : ''})
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setNewKeyForm((prev) => ({
+                                      ...prev,
+                                      authorizedPeople: prev.authorizedPeople.filter(
+                                        (p) => p.id !== person.id,
+                                      ),
+                                    }))
+                                  }
+                                  className="text-amber-700 hover:text-red-600 cursor-pointer"
+                                  aria-label={`Remover ${person.fullName}`}
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </label>
-                <HelpTooltip
-                  title="Chave Crítica / Acesso Restrito"
-                  text="Ative para cofres, salas de servidores, subestações ou locais sensíveis. O sistema bloqueará a entrega no balcão até que uma justificativa ou OS seja registrada."
-                />
+                )}
               </div>
 
               <div
@@ -4860,7 +5064,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     ? 'Anonimizar reservas expiradas (LGPD)?'
                     : pendingConfirm?.kind === 'lgpd-anonymize-subject'
                       ? `Anonimizar dados de "${pendingConfirm.query}"?`
-                      : 'Remover logotipo da empresa?'
+                      : pendingConfirm?.kind === 'clear-movement-history'
+                        ? 'Limpar todo o histórico de movimentações?'
+                        : 'Remover logotipo da empresa?'
         }
         description={
           pendingConfirm?.kind === 'delete-all-keys'
@@ -4877,7 +5083,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     ? `Serão anonimizados os dados pessoais de todas as reservas encerradas há mais de ${state.lgpdSettings?.retentionDays ?? DEFAULT_LGPD_RETENTION_DAYS} dias.`
                     : pendingConfirm?.kind === 'lgpd-anonymize-subject'
                       ? `Os dados pessoais (nome, matrícula, e-mail, telefone e setor) vinculados a "${pendingConfirm.query}" serão anonimizados permanentemente.`
-                      : 'Deseja realmente remover o logotipo personalizado e restaurar o emblema padrão ClaviTech?'
+                      : pendingConfirm?.kind === 'clear-movement-history'
+                        ? 'Esta ação apagará permanentemente todo o histórico de auditoria e todas as movimentações já encerradas do sistema.'
+                        : 'Deseja realmente remover o logotipo personalizado e restaurar o emblema padrão ClaviTech?'
         }
         details={
           pendingConfirm?.kind === 'delete-all-keys'
@@ -4910,7 +5118,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         'O histórico técnico das chaves (código, gabinete, slot e horários) continuará preservado.',
                         'Esta ação é irreversível e será registrada no Log de Auditoria.',
                       ]
-                    : undefined
+                    : pendingConfirm?.kind === 'clear-movement-history'
+                      ? [
+                          `${state.auditLogs.length} registro(s) de auditoria serão excluídos.`,
+                          `${state.reservations.filter((r) => r.status !== 'Aprovada' && r.status !== 'Em Uso' && r.status !== 'Atrasada').length} movimentação(ões) encerrada(s) (devolvidas/canceladas/expiradas) serão removidas.`,
+                          'Reservas e chaves atualmente Em Uso, Aprovadas ou Atrasadas permanecem intactas.',
+                        ]
+                      : undefined
         }
         confirmLabel={
           pendingConfirm?.kind === 'delete-all-keys'
@@ -4922,7 +5136,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 : pendingConfirm?.kind === 'lgpd-anonymize-expired' ||
                     pendingConfirm?.kind === 'lgpd-anonymize-subject'
                   ? 'Sim, Anonimizar'
-                  : 'Sim, Excluir'
+                  : pendingConfirm?.kind === 'clear-movement-history'
+                    ? 'Sim, Limpar Tudo'
+                    : 'Sim, Excluir'
         }
         cancelLabel="Cancelar"
         onCancel={() => setPendingConfirm(null)}
@@ -4956,6 +5172,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             setPendingConfirm(null);
           } else if (pendingConfirm.kind === 'remove-logo') {
             executeRemoveLogo();
+          } else if (pendingConfirm.kind === 'clear-movement-history') {
+            const res = keyVaultEngine.clearMovementHistory(adminLabel);
+            if (res.ok) soundAlert.playSuccessChime();
+            setFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+            setPendingConfirm(null);
           }
         }}
       />

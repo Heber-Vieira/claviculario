@@ -11,6 +11,15 @@ export type KeyStatus =
 
 export type FloorName = string;
 
+export type RestrictedAccessMode = 'all' | 'technicians_only' | 'authorized_list';
+
+export interface AuthorizedKeyPerson {
+  id: string;
+  fullName: string;
+  registration: string;
+  roleTitle?: string;
+}
+
 export type SpareKeyStatus = 'No Cofre' | 'Em Uso (Emergência)';
 
 export interface VaultKey {
@@ -35,6 +44,8 @@ export interface VaultKey {
   spareCheckoutAt?: string;
   spareCheckedOutBy?: string;
   bundleKeys?: string[];
+  restrictedAccessMode?: RestrictedAccessMode;
+  authorizedPeople?: AuthorizedKeyPerson[];
 }
 
 export interface RequesterInfo {
