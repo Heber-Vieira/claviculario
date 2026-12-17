@@ -541,16 +541,14 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
                     <CheckCircle2 className="h-4 w-4" />
                     {isPinMatched ? 'Liberar Chave (PIN)' : 'Liberar (Crachá Conferido)'}
                   </button>
-                  {requireQr && (
-                    <button
-                      type="button"
-                      onClick={handleOpenQrRelease}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-                    >
-                      <QrCode className="h-4 w-4" />
-                      Ler QR Code
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleOpenQrRelease}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                  >
+                    <QrCode className="h-4 w-4" />
+                    Ler QR Code
+                  </button>
                 </div>
               </div>
             )}
@@ -563,7 +561,7 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
         state={state}
         operatorLabel={operatorLabel}
         expectedKey={key}
-        initialPin={normalizedPin}
+        initialPin={normalizedPin || reservation.pin}
         onClose={() => setQrModalOpen(false)}
         onCompleted={() => {
           setQrModalOpen(false);
