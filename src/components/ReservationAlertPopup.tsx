@@ -214,7 +214,7 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
         aria-labelledby="reservation-alert-popup-title"
         className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs overflow-y-auto"
       >
-        <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0F172A] shadow-2xl dark:border-slate-700 dark:bg-[#111827] dark:text-white my-auto">
+        <div className="w-full max-w-[600px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0F172A] shadow-2xl dark:border-slate-700 dark:bg-[#111827] dark:text-white my-auto">
           {/* Top Alert Header */}
           <div
             className="flex items-start justify-between gap-3 px-5 py-4 text-white"
@@ -513,41 +513,44 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-700 pt-4">
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-1.5 border-t border-slate-200 dark:border-slate-700 pt-4">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => setConfirmCancel(true)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-[#DC2626] hover:bg-red-100 cursor-pointer"
+                    title="Cancelar Reserva"
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 text-xs font-semibold text-[#DC2626] hover:bg-red-100 whitespace-nowrap cursor-pointer"
                   >
-                    <XCircle className="h-4 w-4" />
-                    Cancelar Reserva
+                    <XCircle className="h-3.5 w-3.5 shrink-0" />
+                    Cancelar
                   </button>
                   <button
                     type="button"
                     onClick={() => onDismissOne(reservation.id)}
-                    className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 cursor-pointer"
+                    title="Atender Depois"
+                    className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap cursor-pointer"
                   >
-                    Atender Depois
+                    Depois
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleReleaseDirect}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-xs font-bold text-white shadow-sm hover:bg-[var(--brand-hover)] cursor-pointer"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    {isPinMatched ? 'Liberar Chave (PIN)' : 'Liberar (Crachá Conferido)'}
-                  </button>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={handleOpenQrRelease}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                    title="Ler QR Code"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap cursor-pointer"
                   >
-                    <QrCode className="h-4 w-4" />
-                    Ler QR Code
+                    <QrCode className="h-3.5 w-3.5 shrink-0" />
+                    Ler QR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReleaseDirect}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 text-xs font-bold text-white shadow-sm hover:bg-[var(--brand-hover)] whitespace-nowrap cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    {isPinMatched ? 'Liberar (PIN)' : 'Liberar (Crachá)'}
                   </button>
                 </div>
               </div>
