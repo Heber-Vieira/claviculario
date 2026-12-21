@@ -2059,9 +2059,9 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
                 </div>
 
                 <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  Caso precise acessar este local, solicite liberação ao{' '}
-                  <strong>Administrador</strong> do claviculário ou peça a um{' '}
-                  <strong>técnico/responsável autorizado</strong>.
+                  O acesso às chaves com acesso restrito só pode ser liberado pelo{' '}
+                  <strong>Administrador do claviculário</strong> ou pelo{' '}
+                  <strong>responsável pela chave</strong>.
                 </p>
 
                 <div className="flex items-center justify-end gap-2 pt-1">
