@@ -1335,6 +1335,7 @@ class KeyVaultEngine {
     if (!accessCheck.allowed) {
       return {
         approved: false,
+        restrictedAccessDenied: true,
         key,
         reason: accessCheck.reason ?? 'Solicitante não autorizado para esta chave restrita.',
       };

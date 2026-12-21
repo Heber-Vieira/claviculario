@@ -222,6 +222,7 @@ export interface SuggestedTimeSlot {
 
 export interface BookingValidationResult {
   approved: boolean;
+  restrictedAccessDenied?: boolean;
   reservation?: KeyReservation;
   key?: VaultKey;
   reason?: string;

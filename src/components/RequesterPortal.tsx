@@ -15,6 +15,7 @@ import {
   Phone,
   QrCode,
   Search,
+  ShieldAlert,
   User,
   X,
   XCircle,
@@ -184,6 +185,10 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
   const [expirationPopup, setExpirationPopup] = useState<{
     reservation: KeyReservation;
     key: VaultKey;
+  } | null>(null);
+  const [restrictedAccessPopup, setRestrictedAccessPopup] = useState<{
+    key: VaultKey;
+    reason: string;
   } | null>(null);
 
   // My Reservations state
@@ -401,6 +406,13 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
     if (result.approved && result.reservation && result.key) {
       soundAlert.playSuccessChime();
       setExpirationPopup({ reservation: result.reservation, key: result.key });
+    } else if (!result.approved && result.restrictedAccessDenied && result.key) {
+      setRestrictedAccessPopup({
+        key: result.key,
+        reason:
+          result.reason ??
+          `A chave ${result.key.code} possui acesso restrito e não pode ser reservada por este solicitante.`,
+      });
     }
   };
 
@@ -1271,12 +1283,34 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
 
                 {/* Schedule Conflict Feedback */}
                 {bookingResult && !bookingResult.approved && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2.5 dark:border-amber-800/70 dark:bg-amber-950/40">
-                    <div className="flex items-start gap-2">
-                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                  <div
+                    className={`rounded-xl border p-4 space-y-2.5 ${
+                      bookingResult.restrictedAccessDenied
+                        ? 'border-red-300 bg-red-50/90 dark:border-red-800/70 dark:bg-red-950/40'
+                        : 'border-amber-200 bg-amber-50 dark:border-amber-800/70 dark:bg-amber-950/40'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      {bookingResult.restrictedAccessDenied ? (
+                        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" />
+                      ) : (
+                        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                      )}
                       <div>
-                        <p className="text-sm font-semibold text-[#0F172A]">Horário indisponível</p>
-                        <p className="text-xs text-slate-600 mt-0.5">{bookingResult.reason}</p>
+                        <p
+                          className={`text-sm font-semibold ${
+                            bookingResult.restrictedAccessDenied
+                              ? 'text-[#991B1B] dark:text-red-200'
+                              : 'text-[#0F172A]'
+                          }`}
+                        >
+                          {bookingResult.restrictedAccessDenied
+                            ? 'Acesso Restrito — Reserva Não Autorizada'
+                            : 'Horário indisponível'}
+                        </p>
+                        <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
+                          {bookingResult.reason}
+                        </p>
                       </div>
                     </div>
 
@@ -1958,6 +1992,106 @@ export const RequesterPortal: React.FC<RequesterPortalProps> = ({ state }) => {
       )}
 
       {/* 30-Minute Auto-Expiration Rule Pop-Up */}
+      {restrictedAccessPopup &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="restricted-access-popup-title"
+          >
+            <div className="w-full max-w-md overflow-hidden rounded-2xl border border-red-200 bg-white text-[#0F172A] shadow-2xl dark:border-red-900/60 dark:bg-[#111827] dark:text-white">
+              <div
+                className="flex items-start justify-between gap-3 px-5 py-4 text-white"
+                style={{
+                  background: 'linear-gradient(135deg, #7F1D1D 0%, #DC2626 100%)',
+                }}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 border border-white/25">
+                    <ShieldAlert className="h-5 w-5 text-red-100" />
+                  </div>
+                  <div>
+                    <span className="inline-flex items-center rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-100">
+                      Acesso Restrito
+                    </span>
+                    <h3
+                      id="restricted-access-popup-title"
+                      className="mt-1 font-display text-base font-bold leading-snug"
+                    >
+                      Reserva Não Autorizada
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRestrictedAccessPopup(null)}
+                  aria-label="Fechar alerta de acesso restrito"
+                  className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-4 p-5">
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 dark:border-slate-700 dark:bg-slate-800/60">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-md bg-red-600 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                      {restrictedAccessPopup.key.code}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-300">
+                      {restrictedAccessPopup.key.floor}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-sm font-bold text-[#0F172A] dark:text-white">
+                    {restrictedAccessPopup.key.name}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Gabinete {restrictedAccessPopup.key.cabinet} · Slot{' '}
+                    {restrictedAccessPopup.key.slotFormatted} · {restrictedAccessPopup.key.sector}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-relaxed text-[#991B1B] dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200 space-y-1.5">
+                  <p className="font-bold text-sm">Motivo do bloqueio</p>
+                  <p>{restrictedAccessPopup.reason}</p>
+                </div>
+
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  Caso precise acessar este local, solicite liberação ao{' '}
+                  <strong>Administrador</strong> do claviculário ou peça a um{' '}
+                  <strong>técnico/responsável autorizado</strong>.
+                </p>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRestrictedAccessPopup(null);
+                      setSelectedKeyId('');
+                      setBookingResult(null);
+                      setIsKeyDropdownOpen(true);
+                      window.setTimeout(() => keyInputRef.current?.focus(), 40);
+                    }}
+                    className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                  >
+                    Escolher Outra Chave
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRestrictedAccessPopup(null)}
+                    className="min-h-[42px] rounded-xl bg-[#DC2626] px-5 text-xs font-bold text-white shadow-sm hover:bg-red-700 cursor-pointer"
+                  >
+                    Entendi
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
       {expirationPopup && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
