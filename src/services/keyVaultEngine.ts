@@ -1728,6 +1728,21 @@ class KeyVaultEngine {
     const durationMins = Math.max(30, Math.min(720, params.durationMinutes ?? 240));
     const dueIso = new Date(now.getTime() + durationMins * 60_000).toISOString();
 
+    const normName = (v: string) =>
+      v
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const activeTechs = (this.state.technicians ?? DEFAULT_TECHNICIANS).filter((t) => t.active);
+    const isRegisteredTechnician = activeTechs.some(
+      (t) =>
+        (cleanReg && t.registration.trim().toUpperCase() === cleanReg) ||
+        (cleanName && normName(t.fullName) === normName(cleanName)),
+    );
+
     const reservation: KeyReservation = {
       id: `res-maint-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       keyId: key.id,
@@ -1735,7 +1750,9 @@ class KeyVaultEngine {
       requester: {
         fullName: cleanName,
         registration: cleanReg,
-        department: params.technicianDepartment?.trim() || 'Manutenção / Equipe Técnica',
+        department:
+          params.technicianDepartment?.trim() ||
+          (isRegisteredTechnician ? 'Manutenção / Equipe Técnica' : 'Acesso Autorizado'),
         email: params.technicianEmail?.trim().toLowerCase() || 'manutencao@empresa.com.br',
         phone: params.technicianPhone?.trim() || '(31) 3100-1042',
       },
@@ -1744,7 +1761,7 @@ class KeyVaultEngine {
       actualPickupAt: nowIso,
       status: 'Em Uso',
       chargeCount: 0,
-      isInternalMaintenance: true,
+      isInternalMaintenance: isRegisteredTechnician,
       retroactiveAudit: Boolean(params.retroactiveAudit),
       ...(cleanJustification ? { releaseJustification: cleanJustification } : {}),
       createdAt: nowIso,
