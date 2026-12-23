@@ -151,7 +151,10 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
       });
       return;
     }
-    if (key.isCritical && justification.trim().length < 3) {
+    const needsCriticalJustification = Boolean(
+      key.isCritical && (!key.restrictedAccessMode || key.restrictedAccessMode === 'all'),
+    );
+    if (needsCriticalJustification && justification.trim().length < 3) {
       setFeedback({
         type: 'error',
         text: 'Chave restrita: informe o Motivo / Ordem de Serviço para liberar.',
@@ -164,7 +167,7 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
       badgeVerified: !usingPin,
       viaQuickBar: usingPin,
       quickBarMethod: usingPin ? 'PIN' : 'Crachá',
-      justification: key.isCritical ? justification.trim() : undefined,
+      justification: needsCriticalJustification ? justification.trim() : undefined,
     });
     if (res.ok) {
       soundAlert.playSuccessChime();
@@ -453,7 +456,7 @@ export const ReservationAlertPopup: React.FC<ReservationAlertPopupProps> = ({
                 />
               </div>
 
-              {key.isCritical && (
+              {key.isCritical && (!key.restrictedAccessMode || key.restrictedAccessMode === 'all') && (
                 <div>
                   <label
                     htmlFor="popup-critical-justification"

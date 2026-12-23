@@ -1598,7 +1598,9 @@ class KeyVaultEngine {
     }
 
     const cleanJustification = options?.justification?.trim().replace(/\s+/g, ' ') ?? '';
-    if (key.isCritical && cleanJustification.length < 3) {
+    const requiresJustification =
+      key.isCritical && (!key.restrictedAccessMode || key.restrictedAccessMode === 'all');
+    if (requiresJustification && cleanJustification.length < 3) {
       return {
         ok: false,
         requiresJustification: true,
@@ -1712,7 +1714,9 @@ class KeyVaultEngine {
     }
 
     const cleanJustification = params.justification?.trim().replace(/\s+/g, ' ') ?? '';
-    if (key.isCritical && cleanJustification.length < 3) {
+    const requiresJustification =
+      key.isCritical && (!key.restrictedAccessMode || key.restrictedAccessMode === 'all');
+    if (requiresJustification && cleanJustification.length < 3) {
       return {
         ok: false,
         message: `A chave ${key.code} é restrita. Informe o Motivo / Ordem de Serviço antes de confirmar a retirada.`,

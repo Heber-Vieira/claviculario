@@ -649,7 +649,8 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
                   htmlFor="express-justification"
                   className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]"
                 >
-                  {keyItem.isCritical ? (
+                  {keyItem.isCritical &&
+                  (!keyItem.restrictedAccessMode || keyItem.restrictedAccessMode === 'all') ? (
                     <>
                       <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
                       <span>

@@ -543,7 +543,7 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
       return;
     }
 
-    if (key.isCritical) {
+    if (key.isCritical && (!key.restrictedAccessMode || key.restrictedAccessMode === 'all')) {
       setPendingCriticalRelease({
         source: 'queue',
         reservation: res,
@@ -568,7 +568,10 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
 
   const handleReleaseByBadge = (res: KeyReservation, key?: VaultKey) => {
     const targetKey = key ?? state.keys.find((k) => k.id === res.keyId);
-    if (targetKey?.isCritical) {
+    if (
+      targetKey?.isCritical &&
+      (!targetKey.restrictedAccessMode || targetKey.restrictedAccessMode === 'all')
+    ) {
       setPendingCriticalRelease({
         source: 'queue',
         reservation: res,
@@ -595,7 +598,10 @@ export const OperatorPortal: React.FC<OperatorPortalProps> = ({
     const targetKey = key ?? state.keys.find((k) => k.id === res.keyId) ?? null;
 
     if (enteredPin === res.pin && targetKey) {
-      if (targetKey.isCritical) {
+      if (
+        targetKey.isCritical &&
+        (!targetKey.restrictedAccessMode || targetKey.restrictedAccessMode === 'all')
+      ) {
         setPendingCriticalRelease({
           source: 'queue',
           reservation: res,
