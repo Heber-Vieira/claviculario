@@ -1282,7 +1282,7 @@ class KeyVaultEngine {
     if (key.restrictedAccessMode === 'authorized_list') {
       const authorized = key.authorizedPeople ?? [];
       const matched = authorized.some((p) => {
-        const pReg = p.registration.trim().toUpperCase();
+        const pReg = (p.registration ?? '').trim().toUpperCase();
         const pName = p.fullName
           .normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '')

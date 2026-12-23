@@ -567,11 +567,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     spareVaultLocation: 'Cofre',
     bundleKeys: [],
   });
-  const [authPersonDraft, setAuthPersonDraft] = useState<{
-    fullName: string;
-    registration: string;
-    roleTitle: string;
-  }>({ fullName: '', registration: '', roleTitle: '' });
+  const [authPersonDraft, setAuthPersonDraft] = useState('');
   const [bundleDraft, setBundleDraft] = useState('');
 
   // Audit filters & Key History Drawer
@@ -1031,7 +1027,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       spareVaultLocation: 'Cofre',
       bundleKeys: [],
     });
-    setAuthPersonDraft({ fullName: '', registration: '', roleTitle: '' });
+    setAuthPersonDraft('');
     setBundleDraft('');
     setKeyModalOpen(true);
   };
@@ -1055,9 +1051,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       spareVaultLocation: key.spareVaultLocation ?? 'Cofre',
       bundleKeys: key.bundleKeys ? [...key.bundleKeys] : [],
     });
-    setAuthPersonDraft({ fullName: '', registration: '', roleTitle: '' });
+    setAuthPersonDraft('');
     setBundleDraft('');
     setKeyModalOpen(true);
+  };
+
+  const addAuthorizedPeopleFromText = (rawText: string) => {
+    const candidates = rawText
+      .split(/[\r\n;,\t|]+/)
+      .map((item) => item.trim().replace(/\s+/g, ' '))
+      .filter((item) => item.length >= 2);
+    if (candidates.length === 0) return;
+
+    setNewKeyForm((prev) => {
+      const existingNorms = new Set(
+        prev.authorizedPeople.map((p) => p.fullName.trim().toLowerCase()),
+      );
+      const nextToAdd: AuthorizedKeyPerson[] = [];
+      for (const name of candidates) {
+        const norm = name.toLowerCase();
+        if (existingNorms.has(norm)) continue;
+        existingNorms.add(norm);
+        nextToAdd.push({
+          id: `auth-${Date.now()}-${nextToAdd.length}-${Math.random().toString(36).slice(2, 5)}`,
+          fullName: name,
+        });
+      }
+      if (nextToAdd.length === 0) return prev;
+      return {
+        ...prev,
+        authorizedPeople: [...prev.authorizedPeople, ...nextToAdd],
+      };
+    });
+    setAuthPersonDraft('');
   };
 
   const handleAddBundleItems = () => {
@@ -4761,65 +4787,34 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                     {newKeyForm.restrictedAccessMode === 'authorized_list' && (
                       <div className="space-y-2 rounded-lg border border-amber-200 bg-white/90 p-2.5">
-                        <div className="grid gap-1.5 sm:grid-cols-12">
+                        <div className="flex items-center gap-1.5">
                           <input
                             type="text"
-                            value={authPersonDraft.fullName}
-                            onChange={(e) =>
-                              setAuthPersonDraft({ ...authPersonDraft, fullName: e.target.value })
-                            }
-                            placeholder="Nome completo *"
-                            className="sm:col-span-5 min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#0F172A] focus:border-amber-500 focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            value={authPersonDraft.registration}
-                            onChange={(e) =>
-                              setAuthPersonDraft({
-                                ...authPersonDraft,
-                                registration: e.target.value.toUpperCase(),
-                              })
-                            }
-                            placeholder="Matrícula *"
-                            className="sm:col-span-3 min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 font-mono text-xs text-[#0F172A] focus:border-amber-500 focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            value={authPersonDraft.roleTitle}
-                            onChange={(e) =>
-                              setAuthPersonDraft({ ...authPersonDraft, roleTitle: e.target.value })
-                            }
-                            placeholder="Função (opcional)"
-                            className="sm:col-span-3 min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#0F172A] focus:border-amber-500 focus:outline-none"
+                            value={authPersonDraft}
+                            onChange={(e) => setAuthPersonDraft(e.target.value)}
+                            onPaste={(e) => {
+                              const pasted = e.clipboardData.getData('text');
+                              if (/[\r\n;,\t|]/.test(pasted)) {
+                                e.preventDefault();
+                                addAuthorizedPeopleFromText(pasted);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                addAuthorizedPeopleFromText(authPersonDraft);
+                              }
+                            }}
+                            placeholder="Nome completo (ou cole vários nomes com Ctrl+V) *"
+                            className="min-h-[34px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#0F172A] focus:border-amber-500 focus:outline-none"
                           />
                           <button
                             type="button"
-                            onClick={() => {
-                              const name = authPersonDraft.fullName.trim().replace(/\s+/g, ' ');
-                              const reg = authPersonDraft.registration.trim().toUpperCase();
-                              if (name.length < 2 || !reg) return;
-                              const already = newKeyForm.authorizedPeople.some(
-                                (p) => p.registration.toUpperCase() === reg,
-                              );
-                              if (already) return;
-                              setNewKeyForm((prev) => ({
-                                ...prev,
-                                authorizedPeople: [
-                                  ...prev.authorizedPeople,
-                                  {
-                                    id: `auth-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                                    fullName: name,
-                                    registration: reg,
-                                    roleTitle: authPersonDraft.roleTitle.trim() || undefined,
-                                  },
-                                ],
-                              }));
-                              setAuthPersonDraft({ fullName: '', registration: '', roleTitle: '' });
-                            }}
-                            className="sm:col-span-1 min-h-[34px] rounded-lg bg-amber-600 px-2 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
-                            title="Adicionar autorizado"
+                            onClick={() => addAuthorizedPeopleFromText(authPersonDraft)}
+                            className="min-h-[34px] rounded-lg bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer whitespace-nowrap"
+                            title="Adicionar autorizado(s)"
                           >
-                            +
+                            + Adicionar
                           </button>
                         </div>
 
@@ -4833,7 +4828,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 (t) =>
                                   t.active &&
                                   !newKeyForm.authorizedPeople.some(
-                                    (p) => p.registration.toUpperCase() === t.registration.toUpperCase(),
+                                    (p) =>
+                                      p.fullName.trim().toLowerCase() ===
+                                      t.fullName.trim().toLowerCase(),
                                   ),
                               )
                               .slice(0, 6)
@@ -4849,15 +4846,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                         {
                                           id: `auth-${tech.id}`,
                                           fullName: tech.fullName,
-                                          registration: tech.registration,
-                                          roleTitle: tech.roleTitle,
                                         },
                                       ],
                                     }))
                                   }
                                   className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:border-amber-400 hover:bg-amber-50 cursor-pointer"
                                 >
-                                  + {tech.fullName.split(' ')[0]} ({tech.registration})
+                                  + {tech.fullName.split(' ')[0]}
                                 </button>
                               ))}
                           </div>
@@ -4865,7 +4860,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                         {newKeyForm.authorizedPeople.length === 0 ? (
                           <p className="text-[11px] text-amber-700">
-                            Nenhuma pessoa adicionada. Cadastre pelo menos 1 autorizado acima.
+                            Nenhuma pessoa adicionada. Informe o nome acima e clique em &ldquo;+ Adicionar&rdquo;.
                           </p>
                         ) : (
                           <div className="flex flex-wrap gap-1.5 pt-1">
@@ -4874,10 +4869,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 key={person.id}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-900"
                               >
-                                <span>
-                                  {person.fullName} ({person.registration}
-                                  {person.roleTitle ? ` · ${person.roleTitle}` : ''})
-                                </span>
+                                <span>{person.fullName}</span>
                                 <button
                                   type="button"
                                   onClick={() =>

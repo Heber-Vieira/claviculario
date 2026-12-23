@@ -16,7 +16,7 @@ export type RestrictedAccessMode = 'all' | 'technicians_only' | 'authorized_list
 export interface AuthorizedKeyPerson {
   id: string;
   fullName: string;
-  registration: string;
+  registration?: string;
   roleTitle?: string;
 }
 
