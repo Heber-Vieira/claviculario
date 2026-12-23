@@ -37,7 +37,7 @@ export const AllocateSlotModal: React.FC<AllocateSlotModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const [code, setCode] = useState(`CH-${slotFormatted}`);
+  const [code, setCode] = useState(`CH-${slot}`);
   const [rfidTag, setRfidTag] = useState(
     `RF-${(0x884000 + slot * 37).toString(16).toUpperCase()}`,
   );
@@ -54,7 +54,7 @@ export const AllocateSlotModal: React.FC<AllocateSlotModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setCode(`CH-${slotFormatted}`);
+    setCode(`CH-${slot}`);
     setRfidTag(`RF-${(0x884000 + slot * 37).toString(16).toUpperCase()}`);
     setName('');
     setFloor(floors[Math.min(1, floors.length - 1)] ?? 'Térreo');

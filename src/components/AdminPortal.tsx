@@ -1017,7 +1017,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setKeyFormError(null);
     setKeyFieldErrors({});
     setNewKeyForm({
-      code: `CH-${String(nextSlot).padStart(3, '0')}`,
+      code: `CH-${nextSlot}`,
       rfidTag: `RF-${(0x884000 + nextSlot * 37).toString(16).toUpperCase()}`,
       slot: nextSlot,
       cabinet: getCabinetBySlot(nextSlot, structureConfig),
@@ -4485,7 +4485,28 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     required
                     value={newKeyForm.code}
                     onChange={(e) => {
-                      setNewKeyForm({ ...newKeyForm, code: e.target.value.toUpperCase() });
+                      const nextCode = e.target.value.toUpperCase();
+                      const match = /^(?:CH-)?(\d+)$/i.exec(nextCode.trim());
+                      if (!editingKeyId && match) {
+                        const parsedSlot = Number.parseInt(match[1], 10);
+                        if (Number.isFinite(parsedSlot) && parsedSlot >= 1 && parsedSlot <= 2000) {
+                          const oldAutoRfid = `RF-${(0x884000 + newKeyForm.slot * 37).toString(16).toUpperCase()}`;
+                          setNewKeyForm({
+                            ...newKeyForm,
+                            code: nextCode,
+                            slot: parsedSlot,
+                            cabinet: getCabinetBySlot(parsedSlot, structureConfig),
+                            rfidTag:
+                              newKeyForm.rfidTag === oldAutoRfid
+                                ? `RF-${(0x884000 + parsedSlot * 37).toString(16).toUpperCase()}`
+                                : newKeyForm.rfidTag,
+                          });
+                        } else {
+                          setNewKeyForm({ ...newKeyForm, code: nextCode });
+                        }
+                      } else {
+                        setNewKeyForm({ ...newKeyForm, code: nextCode });
+                      }
                       if (keyFieldErrors.code) {
                         setKeyFieldErrors((prev) => ({ ...prev, code: undefined }));
                       }
@@ -4539,16 +4560,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   onChange={(e) => {
                     const nextCab = e.target.value as CabinetId;
                     const suggestedSlot = findFirstFreeSlot(nextCab);
-                    const oldAutoCode = `CH-${String(newKeyForm.slot).padStart(3, '0')}`;
                     const oldAutoRfid = `RF-${(0x884000 + newKeyForm.slot * 37).toString(16).toUpperCase()}`;
+                    const isAutoCode =
+                      !newKeyForm.code.trim() || /^(?:CH-)?\d+$/i.test(newKeyForm.code.trim());
                     setNewKeyForm({
                       ...newKeyForm,
                       cabinet: nextCab,
                       slot: suggestedSlot,
-                      code:
-                        newKeyForm.code === oldAutoCode
-                          ? `CH-${String(suggestedSlot).padStart(3, '0')}`
-                          : newKeyForm.code,
+                      code: isAutoCode ? `CH-${suggestedSlot}` : newKeyForm.code,
                       rfidTag:
                         newKeyForm.rfidTag === oldAutoRfid
                           ? `RF-${(0x884000 + suggestedSlot * 37).toString(16).toUpperCase()}`
@@ -4572,7 +4591,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     disabled={Boolean(editingKeyId)}
                     value={newKeyForm.slot}
                     onChange={(e) => {
-                      setNewKeyForm({ ...newKeyForm, slot: Number(e.target.value) });
+                      const nextSlot = Number(e.target.value);
+                      const oldAutoRfid = `RF-${(0x884000 + newKeyForm.slot * 37).toString(16).toUpperCase()}`;
+                      const isAutoCode =
+                        !newKeyForm.code.trim() || /^(?:CH-)?\d+$/i.test(newKeyForm.code.trim());
+                      if (Number.isFinite(nextSlot) && nextSlot >= 1 && nextSlot <= 2000) {
+                        setNewKeyForm({
+                          ...newKeyForm,
+                          slot: nextSlot,
+                          cabinet: getCabinetBySlot(nextSlot, structureConfig),
+                          code: isAutoCode ? `CH-${nextSlot}` : newKeyForm.code,
+                          rfidTag:
+                            newKeyForm.rfidTag === oldAutoRfid
+                              ? `RF-${(0x884000 + nextSlot * 37).toString(16).toUpperCase()}`
+                              : newKeyForm.rfidTag,
+                        });
+                      } else {
+                        setNewKeyForm({ ...newKeyForm, slot: nextSlot });
+                      }
                       if (keyFieldErrors.slot) {
                         setKeyFieldErrors((prev) => ({ ...prev, slot: undefined }));
                       }
