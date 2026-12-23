@@ -169,10 +169,45 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
 
   const badgeInputRef = useRef<HTMLInputElement | null>(null);
 
-  const quickList = useMemo(
-    () => buildTechnicianQuickList(operators, technicians),
-    [operators, technicians],
-  );
+  const quickList = useMemo(() => {
+    const allPeople = buildTechnicianQuickList(operators, technicians);
+    if (!keyItem?.isCritical || !keyItem.restrictedAccessMode || keyItem.restrictedAccessMode === 'all') {
+      return allPeople;
+    }
+
+    if (keyItem.restrictedAccessMode === 'technicians_only') {
+      return buildTechnicianQuickList([], technicians);
+    }
+
+    const normText = (v: string) =>
+      v
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const authorized = keyItem.authorizedPeople ?? [];
+    return authorized.map((person) => {
+      const pName = normText(person.fullName);
+      const pReg = (person.registration ?? '').trim().toUpperCase();
+      const matched = allPeople.find(
+        (candidate) =>
+          (pReg && candidate.registration.toUpperCase() === pReg) ||
+          (pName && normText(candidate.fullName) === pName),
+      );
+      if (matched) return matched;
+      return {
+        id: person.id,
+        fullName: person.fullName,
+        registration: pReg || 'AUTORIZADO',
+        department: person.roleTitle?.trim() || 'Autorizado para retirada',
+        roleLabel: person.roleTitle?.trim() || 'Autorizado',
+        email: '',
+        phone: '',
+      };
+    });
+  }, [operators, technicians, keyItem]);
 
   useEffect(() => {
     if (isOpen && keyItem) {
@@ -557,8 +592,17 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
               {/* 1-Click Quick-Select Roster (Compact & Minimalist) */}
               <div className="space-y-1">
                 <span className="block text-[10px] font-bold tracking-wide uppercase text-[var(--text-secondary)]">
-                  Seleção Rápida — Técnicos e Operadores ({quickList.length})
+                  {keyItem.isCritical && keyItem.restrictedAccessMode === 'authorized_list'
+                    ? `Acesso Restrito — Liberados para Retirada (${quickList.length})`
+                    : keyItem.isCritical && keyItem.restrictedAccessMode === 'technicians_only'
+                      ? `Acesso Restrito — Somente Técnicos (${quickList.length})`
+                      : `Seleção Rápida — Técnicos e Operadores (${quickList.length})`}
                 </span>
+                {quickList.length === 0 ? (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Nenhuma pessoa autorizada cadastrada para retirar esta chave restrita.
+                  </p>
+                ) : (
                 <div className="grid max-h-[136px] grid-cols-2 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-3">
                   {quickList.map((tech) => {
                     const isSelected = selectedTechId === tech.id && !badgeScanInput.trim();
@@ -596,6 +640,7 @@ export const ExpressSlotModal: React.FC<ExpressSlotModalProps> = ({
                     );
                   })}
                 </div>
+                )}
               </div>
 
               {/* Optional / Required Justification */}
